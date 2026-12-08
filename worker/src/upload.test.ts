@@ -16,4 +16,10 @@ describe('validateUpload', () => {
   it('ספר ריק נדחה', () => expect(validateUpload(meta, [])).not.toBeNull());
   it('פסקה במבנה שגוי נדחית', () =>
     expect(validateUpload(meta, [{ title: '1', paragraphs: [['ok', 5 as unknown as string]] }])).not.toBeNull());
+  it('ספר מקישור וממאגר עוברים; מזהה שלא תואם למקור נדחה', () => {
+    expect(validateUpload({ ...meta, id: 'link-abc123', source: 'link' }, chapters)).toBeNull();
+    expect(validateUpload({ ...meta, id: 'repo-k3x9q2-abc', source: 'repo-k3x9q2' }, chapters)).toBeNull();
+    expect(validateUpload({ ...meta, id: 'link-abc', source: 'repo-k3x9q2' }, chapters)).not.toBeNull();
+    expect(validateUpload({ ...meta, id: 'repo-x-abc', source: 'repo-x' }, chapters)).not.toBeNull();
+  });
 });

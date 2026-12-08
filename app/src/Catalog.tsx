@@ -1,8 +1,12 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { BookMeta } from '../../shared/book';
+import { langName } from '../../shared/lang';
+import type { Repo } from '../../shared/repos';
+import { browseRepo, friendlyError, listRepos, saveRepos } from './api';
 import { Icon } from './Icon';
 import { FILTER_LEVELS, levelMatches, levelRank } from './levels';
-import { ACCEPT, audioUrlFor, directFileUrl, importFromCatalog, uploadFile, type CatalogLink } from './upload';
+import { RepoView } from './RepoView';
+import { ACCEPT, audioUrlFor, directFileUrl, importFromCatalog, importFromUrl, uploadFile, type BuiltinSource, type CatalogLink } from './upload';
 
 interface Entry {
   id: string;
@@ -16,7 +20,12 @@ interface Entry {
   url: string;
 }
 
-type SourceId = CatalogLink['source'];
+type SourceId = BuiltinSource;
+/** לשונית: קטלוג מובנה, מאגר של המשתמש (repo:<id>) או טופס הוספה */
+type Tab = SourceId | `repo:${string}` | 'add';
+
+const REPOS_CACHE = 'reader.repos.v1';
+
 
 const SOURCES: { id: SourceId; label: string; file: string; hint: string }[] = [
   {
@@ -36,7 +45,17 @@ const SOURCES: { id: SourceId; label: string; file: string; hint: string }[] = [
 type Sort = 'title' | 'level' | 'author';
 
 export function Catalog(props: { have: Set<string>; onBack: () => void; onUploaded: (b: BookMeta) => void }) {
-  const [source, setSource] = useState<SourceId>('english-e-reader');
+  const [tab, setTab] = useState<Tab>('english-e-reader');
+  const [repos, setRepos] = useState<Repo[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(REPOS_CACHE) ?? '[]') as Repo[];
+    } catch {
+      return [];
+    }
+  });
+  const [notice, setNotice] = useState<BookMeta | null>(null);
+  const source: SourceId = tab === 'english-e-reader' || tab === 'learnenglishteam' ? tab : 'english-e-reader';
+  const isBuiltin = tab === 'english-e-reader' || tab === 'learnenglishteam';
   const [data, setData] = useState<Record<string, Entry[]>>({});
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState('');
@@ -49,12 +68,37 @@ export function Catalog(props: { have: Set<string>; onBack: () => void; onUpload
   const src = SOURCES.find((s) => s.id === source)!;
 
   useEffect(() => {
-    if (data[source]) return;
+    listRepos()
+      .then((items) => {
+        setRepos(items);
+        localStorage.setItem(REPOS_CACHE, JSON.stringify(items));
+      })
+      .catch(() => {});
+  }, []);
+
+  /** שמירת מאגר (חדש / שינוי שם / מחיקה) – קודם במסך, ואז בשרת */
+  const putRepo = async (r: Repo) => {
+    const next = [...repos.filter((x) => x.id !== r.id), r].sort((a, b) => a.createdAt - b.createdAt);
+    setRepos(next);
+    localStorage.setItem(REPOS_CACHE, JSON.stringify(next));
+    await saveRepos([r]);
+  };
+  const liveRepos = repos.filter((r) => !r.deleted);
+  const repo = tab.startsWith('repo:') ? liveRepos.find((r) => `repo:${r.id}` === tab) : undefined;
+
+  /** ספר שיובא: לא באנגלית – קודם מראים הודעה; אחרת פותחים מיד */
+  const done = (b: BookMeta) => {
+    if (b.lang && b.lang !== 'en') setNotice(b);
+    else props.onUploaded(b);
+  };
+
+  useEffect(() => {
+    if (!isBuiltin || data[source]) return;
     fetch(`${import.meta.env.BASE_URL}catalogs/${src.file}`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((j: { books: Entry[] }) => setData((d) => ({ ...d, [source]: j.books })))
       .catch(() => setError('לא ניתן לטעון את הקטלוג'));
-  }, [source]);
+  }, [source, isBuiltin]);
 
   const books = data[source];
   const genres = useMemo(
@@ -80,6 +124,13 @@ export function Catalog(props: { have: Set<string>; onBack: () => void; onUpload
     );
   }, [books, q, levels, genre, sort]);
 
+  const switchTab = (t: Tab) => {
+    setTab(t);
+    setGenre('');
+    setOpen(null);
+    setError(null);
+  };
+
   const toggleLevel = (l: string) =>
     setLevels((s) => {
       const n = new Set(s);
@@ -102,7 +153,7 @@ export function Catalog(props: { have: Set<string>; onBack: () => void; onUpload
     setError(null);
     setBusy({ id: e.id, stage: 'מתחיל…' });
     try {
-      props.onUploaded(await job((stage) => setBusy({ id: e.id, stage })));
+      done(await job((stage) => setBusy({ id: e.id, stage })));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'הייבוא נכשל');
     } finally {
@@ -124,23 +175,63 @@ export function Catalog(props: { have: Set<string>; onBack: () => void; onUpload
         <h1>קטלוגים</h1>
       </div>
 
-      <div class="segmented two" role="tablist" aria-label="מקור">
+      <LinkImport onDone={done} />
+
+      {notice && (
+        <div class="msg-card" role="alert">
+          <p>
+            <b>"{notice.title}"</b> יובא לספרייה, אבל הטקסט נראה ב{langName(notice.lang)} ולא באנגלית.
+          </p>
+          <div class="row">
+            <button onClick={() => props.onUploaded(notice)}>פתיחת הספר</button>
+            <button class="secondary" onClick={() => setNotice(null)}>
+              סגירה
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div class="tabs" role="tablist" aria-label="מאגרים">
         {SOURCES.map((s) => (
-          <button
-            key={s.id}
-            role="tab"
-            aria-pressed={source === s.id}
-            onClick={() => {
-              setSource(s.id);
-              setGenre('');
-              setOpen(null);
-              setError(null);
-            }}
-          >
+          <button key={s.id} role="tab" aria-selected={tab === s.id} onClick={() => switchTab(s.id)}>
             {s.label}
           </button>
         ))}
+        {liveRepos.map((r) => (
+          <button key={r.id} role="tab" aria-selected={tab === `repo:${r.id}`} onClick={() => switchTab(`repo:${r.id}`)}>
+            {r.name}
+          </button>
+        ))}
+        <button role="tab" class="tab-add" aria-selected={tab === 'add'} onClick={() => switchTab('add')}>
+          <Icon name="plus" size={16} /> מאגר
+        </button>
       </div>
+
+      {tab === 'add' && (
+        <AddRepo
+          onAdd={async (r) => {
+            await putRepo(r);
+            setTab(`repo:${r.id}`);
+          }}
+        />
+      )}
+
+      {repo && (
+        <RepoView
+          key={repo.id}
+          repo={repo}
+          have={props.have}
+          onUploaded={done}
+          onRename={(name) => putRepo({ ...repo, name, updatedAt: Date.now() })}
+          onDelete={async () => {
+            await putRepo({ ...repo, deleted: true, updatedAt: Date.now() });
+            setTab('english-e-reader');
+          }}
+        />
+      )}
+
+      {isBuiltin && (
+        <>
       <p class="muted small">{src.hint}</p>
 
       <div class="filters">
@@ -245,6 +336,113 @@ export function Catalog(props: { have: Set<string>; onBack: () => void; onUpload
           );
         })}
       </ul>
+        </>
+      )}
     </main>
+  );
+}
+
+/** שדה "ייבוא מקישור": קובץ ספר, דף אינטרנט או ספר ב-Gutenberg */
+function LinkImport(props: { onDone: (b: BookMeta) => void }) {
+  const [url, setUrl] = useState('');
+  const [stage, setStage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const go = async (ev: Event) => {
+    ev.preventDefault();
+    if (!url.trim() || stage) return;
+    setError(null);
+    setStage('מתחיל…');
+    try {
+      const book = await importFromUrl(url, undefined, setStage);
+      setUrl('');
+      props.onDone(book);
+    } catch (e) {
+      setError(friendlyError(e, 'הייבוא נכשל'));
+    } finally {
+      setStage(null);
+    }
+  };
+
+  return (
+    <form class="link-import" onSubmit={go}>
+      <label class="small muted" for="link-import-url">
+        ייבוא מקישור: קובץ EPUB / PDF / TXT, דף אינטרנט או ספר ב-Gutenberg
+      </label>
+      <div class="row">
+        <input
+          id="link-import-url"
+          type="url"
+          class="en-input grow"
+          dir="ltr"
+          inputMode="url"
+          placeholder="https://"
+          value={url}
+          disabled={!!stage}
+          onInput={(e) => setUrl(e.currentTarget.value)}
+        />
+        <button type="submit" disabled={!url.trim() || !!stage}>
+          {stage ?? 'ייבוא'}
+        </button>
+      </div>
+      {error && (
+        <p class="msg bad" role="alert">
+          {error}
+        </p>
+      )}
+    </form>
+  );
+}
+
+const newRepoId = () => Math.random().toString(36).slice(2, 10).padEnd(8, '0');
+
+/** הוספת מאגר: בודקים שהכתובת נטענת, ומציעים את שם המאגר מהמקור */
+function AddRepo(props: { onAdd: (r: Repo) => Promise<void> }) {
+  const [url, setUrl] = useState('');
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const add = async (ev: Event) => {
+    ev.preventDefault();
+    const u = url.trim();
+    if (!u || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const listing = await browseRepo(u);
+      if (!listing.entries.length) throw new Error('לא נמצאו בכתובת הזו ספרים או תיקיות.');
+      const now = Date.now();
+      await props.onAdd({ id: newRepoId(), name: (name.trim() || listing.title).slice(0, 60), url: u, createdAt: now, updatedAt: now, deleted: false });
+    } catch (e) {
+      setError(friendlyError(e, 'לא הצלחתי לטעון את המאגר'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form class="add-repo" onSubmit={add}>
+      <p class="muted small">
+        אפשר להוסיף תיקיית Google Drive ציבורית, קטלוג OPDS (למשל של Gutenberg או של ספרייה דיגיטלית), או כל דף שיש בו קישורים לקובצי
+        EPUB / PDF / TXT. המאגר יופיע כלשונית, בכל המכשירים.
+      </p>
+      <label class="small" for="repo-url">
+        כתובת המאגר
+      </label>
+      <input id="repo-url" type="url" class="en-input" dir="ltr" placeholder="https://" value={url} onInput={(e) => setUrl(e.currentTarget.value)} />
+      <label class="small" for="repo-name">
+        שם הלשונית (לא חובה)
+      </label>
+      <input id="repo-name" type="text" maxLength={60} value={name} onInput={(e) => setName(e.currentTarget.value)} />
+      <button type="submit" disabled={!url.trim() || busy}>
+        {busy ? 'בודק את המאגר…' : 'הוספת המאגר'}
+      </button>
+      {error && (
+        <p class="msg bad" role="alert">
+          {error}
+        </p>
+      )}
+    </form>
   );
 }

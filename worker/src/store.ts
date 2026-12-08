@@ -3,6 +3,7 @@
 import type { Annotation } from '../../shared/annotations';
 import type { Review, ReviewRating } from '../../shared/review';
 import type { SavedWord } from '../../shared/words';
+import type { Repo } from '../../shared/repos';
 import { wordsInChapter, type BookMeta, type Chapter } from '../../shared/book';
 import type { WordLookup } from '../../shared/translate';
 
@@ -379,4 +380,36 @@ export async function putCover(db: D1Database, bookId: string, cover: { mime: st
     .prepare('INSERT OR REPLACE INTO covers (book_id, mime, data, missing, checked_at) VALUES (?, ?, ?, ?, ?)')
     .bind(bookId, cover?.mime ?? null, cover ? cover.bytes : null, cover ? 0 : 1, Date.now())
     .run();
+}
+
+// ---------- מאגרים שהמשתמש הוסיף ----------
+
+interface RepoRow {
+  id: string;
+  name: string;
+  url: string;
+  created_at: number;
+  updated_at: number;
+  deleted: number;
+}
+
+/** כל המאגרים, כולל מחוקים (כדי שמכשירים אחרים ידעו על המחיקה) */
+export async function listRepos(db: D1Database): Promise<Repo[]> {
+  const { results } = await db.prepare('SELECT * FROM repos ORDER BY created_at, id').all<RepoRow>();
+  return results.map((r) => ({ id: r.id, name: r.name, url: r.url, createdAt: r.created_at, updatedAt: r.updated_at, deleted: !!r.deleted }));
+}
+
+export async function upsertRepos(db: D1Database, items: Repo[]): Promise<void> {
+  if (!items.length) return;
+  await db.batch(
+    items.map((r) =>
+      db
+        .prepare(
+          `INSERT INTO repos (id, name, url, created_at, updated_at, deleted) VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET name = excluded.name, url = excluded.url, updated_at = excluded.updated_at, deleted = excluded.deleted
+           WHERE excluded.updated_at > repos.updated_at OR (excluded.updated_at = repos.updated_at AND excluded.deleted = 1)`,
+        )
+        .bind(r.id, r.name.trim(), r.url, r.createdAt, r.updatedAt, r.deleted ? 1 : 0),
+    ),
+  );
 }

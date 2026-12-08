@@ -1,11 +1,16 @@
 // העלאת קובץ מהמכשיר לספרייה: פענוח בדפדפן → שמירה בשרת
 
-import { normalizeMeta, PARSER_VERSION, type BookMeta } from '../../shared/book';
-import { uploadBook } from './api';
-import { importFile } from './importers';
+import { normalizeMeta, PARSER_VERSION, type BookMeta, type ParsedBook } from '../../shared/book';
+import { detectLang } from '../../shared/lang';
+import { directDownloadUrl, driveFileId, fileKind, gutenbergIdFromUrl, urlHash } from '../../shared/links';
+import { fetchExternal, importBook, uploadBook } from './api';
+import { importFile, type ImportedFile } from './importers';
+
+export type BuiltinSource = 'english-e-reader' | 'learnenglishteam';
 
 export interface CatalogLink {
-  source: 'english-e-reader' | 'learnenglishteam';
+  /** קטלוג מובנה, 'link' (קישור שהודבק) או 'repo-<מזהה>' (מאגר שהמשתמש הוסיף) */
+  source: string;
   id: string;
   title: string;
   author: string;
@@ -22,16 +27,28 @@ function slug(s: string): string {
     .slice(0, 60);
 }
 
-/** מפענח את הקובץ ושומר אותו. אם הגיע מקטלוג – לוקחים ממנו שם, מחבר ורמה. */
-export async function uploadFile(file: File, from?: CatalogLink, onStage?: (s: string) => void): Promise<BookMeta> {
-  onStage?.('מפענח את הקובץ…');
-  const imp = await importFile(file);
+/** שפת הספר לפי תחילת הטקסט. לא ידוע – אנגלית (ברירת המחדל של האפליקציה) */
+export function bookLang(parsed: ParsedBook): string {
+  let sample = '';
+  for (const ch of parsed.chapters) {
+    for (const p of ch.paragraphs) {
+      sample += `${p.join(' ')}\n`;
+      if (sample.length > 20000) break;
+    }
+    if (sample.length > 20000) break;
+  }
+  const lang = detectLang(sample);
+  return lang === 'und' ? 'en' : lang;
+}
+
+/** שומר ספר שכבר פוענח. אם הגיע מקטלוג – לוקחים ממנו שם, מחבר ורמה. */
+async function saveImported(imp: ImportedFile, from?: CatalogLink, onStage?: (s: string) => void): Promise<BookMeta> {
   if (!imp.parsed.chapters.length) throw new Error('לא נמצא טקסט בקובץ');
   const title = from?.title || imp.title;
   const meta = normalizeMeta(
     {
       id: from ? `${from.source}-${slug(from.id)}` : `upload-${slug(title) || 'book'}-${Date.now().toString(36)}`,
-      lang: 'en',
+      lang: bookLang(imp.parsed),
       title,
       author: from?.author || imp.author,
       source: from?.source ?? 'upload',
@@ -46,6 +63,12 @@ export async function uploadFile(file: File, from?: CatalogLink, onStage?: (s: s
   onStage?.('שומר בספרייה…');
   const cover = imp.cover ? await shrinkCover(imp.cover).catch(() => undefined) : undefined;
   return uploadBook(meta, imp.parsed.chapters, cover);
+}
+
+/** מפענח את הקובץ ושומר אותו */
+export async function uploadFile(file: File, from?: CatalogLink, onStage?: (s: string) => void): Promise<BookMeta> {
+  onStage?.('מפענח את הקובץ…');
+  return saveImported(await importFile(file), from, onStage);
 }
 
 /** מקטין את הכריכה ל-JPEG ברוחב 400px לכל היותר (כמה עשרות KB) */
@@ -68,13 +91,13 @@ export const ACCEPT = '.epub,.pdf,.txt,application/epub+zip,application/pdf,text
 const EER_DL = (slug: string, format: 'epub' | 'mp3') => `https://english-e-reader.net/download?link=${slug}&format=${format}`;
 
 /** כתובת הקובץ להורדה ישירה מקטלוג, או null אם אין קישור ישיר (רק דף) */
-export function directFileUrl(source: CatalogLink['source'], id: string, url: string): { url: string; name: string } | null {
+export function directFileUrl(source: string, id: string, url: string): { url: string; name: string } | null {
   if (source === 'english-e-reader') return { url: EER_DL(id, 'epub'), name: `${id}.epub` };
   if (/\.pdf$/i.test(url) || url.includes('drive.google.com/uc')) return { url, name: `${id}.pdf` };
   return null;
 }
 
-export function audioUrlFor(source: CatalogLink['source'], id: string): string | undefined {
+export function audioUrlFor(source: string, id: string): string | undefined {
   return source === 'english-e-reader' ? EER_DL(id, 'mp3') : undefined;
 }
 
@@ -83,7 +106,44 @@ export async function importFromCatalog(from: CatalogLink, onStage?: (s: string)
   const direct = directFileUrl(from.source, from.id, from.url);
   if (!direct) throw new Error('לספר הזה אין קישור הורדה ישיר. השתמשו ב"פתיחה באתר".');
   onStage?.('מוריד מהאתר…');
-  const { fetchExternal } = await import('./api');
-  const buf = await fetchExternal(direct.url);
-  return uploadFile(new File([buf], direct.name), from, onStage);
+  const ext = await fetchExternal(direct.url);
+  if (ext.contentType.includes('text/html')) throw new Error('האתר החזיר דף אינטרנט במקום קובץ. נסו "פתיחה באתר".');
+  return uploadFile(new File([ext.bytes], direct.name), from, onStage);
+}
+
+const EXT = { epub: 'epub', pdf: 'pdf', txt: 'txt' } as const;
+
+/**
+ * ייבוא מכל קישור: ספר ב-Gutenberg, קובץ (EPUB / PDF / TXT, גם קישור שיתוף מדרייב) או דף אינטרנט.
+ * from – כשהקישור מגיע ממאגר (שם, מחבר ומזהה יציב); בלי from – קישור שהודבק.
+ */
+export async function importFromUrl(rawUrl: string, from?: CatalogLink, onStage?: (s: string) => void): Promise<BookMeta> {
+  const url = rawUrl.trim();
+  if (!/^https?:\/\//i.test(url)) throw new Error('זו לא כתובת אינטרנט. הדביקו קישור שמתחיל ב-https://');
+  const gid = gutenbergIdFromUrl(url);
+  if (gid) {
+    onStage?.('מייבא מ-Gutenberg…');
+    return importBook(gid, from ? { title: from.title, author: from.author } : undefined);
+  }
+  const link: CatalogLink = from ?? { source: 'link', id: urlHash(url), title: '', author: '', url };
+  onStage?.('מוריד…');
+  const ext = await fetchExternal(directDownloadUrl(url));
+  const head = new Uint8Array(ext.bytes.slice(0, 512));
+  const kind = fileKind(ext.contentType, ext.fileName || ext.finalUrl, head);
+  if (kind === 'html') {
+    if (driveFileId(url)) throw new Error('דרייב לא מאפשר להוריד את הקובץ. ודאו שהוא משותף ל"כל מי שיש לו את הקישור".');
+    onStage?.('מחלץ את הטקסט מהדף…');
+    const { decodeHtml, importHtml } = await import('./importers/html');
+    return saveImported(importHtml(decodeHtml(ext.bytes, ext.contentType), ext.finalUrl), link, onStage);
+  }
+  if (!kind) throw new Error('סוג הקובץ לא נתמך. אפשר לייבא EPUB, PDF, TXT או דף אינטרנט.');
+  const fromPath = (() => {
+    try {
+      return decodeURIComponent(new URL(ext.finalUrl).pathname.split('/').pop() ?? '');
+    } catch {
+      return '';
+    }
+  })();
+  const name = (ext.fileName || link.title || fromPath || 'book').replace(/\.[a-z0-9]{2,5}$/i, '') + `.${EXT[kind]}`;
+  return uploadFile(new File([ext.bytes], name), link, onStage);
 }

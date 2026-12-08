@@ -2,6 +2,7 @@ import type { Annotation } from '../../shared/annotations';
 import type { Review } from '../../shared/review';
 import type { SegmentMeta } from '../../shared/audioTimeline';
 import type { SavedWord } from '../../shared/words';
+import type { Repo, RepoListing } from '../../shared/repos';
 import type { BookMeta, Chapter } from '../../shared/book';
 import type {
   ChapterTranslateRequest,
@@ -154,7 +155,16 @@ export async function getCover(bookId: string): Promise<Blob | null> {
 }
 
 /** קובץ ספר מאתר קטלוג, דרך השרת (בלחיצת המשתמש) */
-export async function fetchExternal(url: string): Promise<ArrayBuffer> {
+export interface ExternalFile {
+  bytes: ArrayBuffer;
+  contentType: string;
+  /** הכתובת אחרי ההפניות */
+  finalUrl: string;
+  /** שם הקובץ שהאתר הציע (Content-Disposition), אם יש */
+  fileName: string;
+}
+
+export async function fetchExternal(url: string): Promise<ExternalFile> {
   const token = loadSession()?.token;
   let res: Response;
   try {
@@ -168,8 +178,29 @@ export async function fetchExternal(url: string): Promise<ArrayBuffer> {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     throw new ApiError(res.status, body.error ?? `ההורדה נכשלה (${res.status})`);
   }
-  return res.arrayBuffer();
+  const decode = (v: string | null, fn: (s: string) => string) => {
+    try {
+      return v ? fn(v) : '';
+    } catch {
+      return '';
+    }
+  };
+  return {
+    bytes: await res.arrayBuffer(),
+    contentType: res.headers.get('content-type') ?? '',
+    finalUrl: decode(res.headers.get('x-final-url'), decodeURI) || url,
+    fileName: decode(res.headers.get('x-file-name'), decodeURIComponent),
+  };
 }
+
+// ---------- מאגרים שהמשתמש הוסיף ----------
+
+export const listRepos = () => request<{ items: Repo[] }>('/api/repos').then((r) => r.items);
+
+export const saveRepos = (items: Repo[]) => request<{ ok: true }>('/api/repos', { method: 'PUT', body: JSON.stringify({ items }) });
+
+export const browseRepo = (url: string) =>
+  request<{ listing: RepoListing }>(`/api/repos/browse?url=${encodeURIComponent(url)}`).then((r) => r.listing);
 
 export const deleteBook = (id: string) => request(`/api/books/${encodeURIComponent(id)}`, { method: 'DELETE' });
 

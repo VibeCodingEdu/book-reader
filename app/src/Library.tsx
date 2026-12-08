@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { parseSentenceId, type BookMeta } from '../../shared/book';
 import { deleteBook, friendlyError, importBook, listBooks, searchGutenberg, type SearchResult } from './api';
 import { levelRank } from './levels';
+import { langName } from '../../shared/lang';
 import { Cover } from './Cover';
 import { Icon } from './Icon';
 import { PracticeBanner } from './practice/PracticeBanner';
@@ -407,6 +408,11 @@ export function Library({ onOpen: openBook, onOpenSettings, onOpenCatalog, onOpe
                       {b.title}
                     </span>
                     <span class="shelf-meta">{pct ? `${pct}% נקרא` : `${Math.max(1, Math.round(b.wordCount / 1000))} אלף מילים`}</span>
+                    {b.lang && b.lang !== 'en' && (
+                      <span class="lang-badge" title="הטקסט לא באנגלית">
+                        {langName(b.lang)} · לא באנגלית
+                      </span>
+                    )}
                   </button>
                   <button
                     class="icon-btn shelf-more"

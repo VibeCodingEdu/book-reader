@@ -25,7 +25,9 @@ import { validateUpload } from './upload';
 import { billedChars, buildSsml, checkTimepoints } from '../../shared/tts';
 import { DEFAULT_TTS_MONTHLY_CHARS, GOOGLE_TTS, isAllowedVoice, listVoices, synthesize, toBase64 } from './tts';
 import { cachedSegments, chapterPrefix, ensureSegment, planSegments, QuotaError, SegmentTooLong, segmentBase } from './ttsAudio';
-import { fetchExternal } from './external';
+import { fetchExternal, limitStream, readTextLimited } from './external';
+import { driveFolderId, fileNameFromDisposition } from '../../shared/links';
+import { looksLikeOpds, parseDriveFolder, parseLinkPage, parseOpds, validateRepo, type Repo } from '../../shared/repos';
 import { passphraseMatches, signToken, verifyToken, type TokenPayload } from './auth';
 import { importGutenberg, searchGutenberg } from './gutenberg';
 import * as store from './store';
@@ -60,6 +62,7 @@ app.use('*', async (c, next) => {
     origin: (origin) => (allowed.includes(origin) ? origin : null),
     allowHeaders: ['Content-Type', 'Authorization'],
     allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    exposeHeaders: ['X-Final-Url', 'X-File-Name'],
     maxAge: 86400,
   })(c, next);
 });
@@ -165,19 +168,22 @@ app.get('/api/books/:id/cover', async (c) => {
   return new Response(row.data, { headers: { 'Content-Type': row.mime, 'Cache-Control': 'private, max-age=604800' } });
 });
 
-// הורדת קובץ ספר מאתר קטלוג (בלחיצת המשתמש) – מועבר כמו שהוא לאפליקציה, שמפענחת אותו
+// הורדה מאתר חיצוני (ספר מקטלוג, קישור שהודבק) – מועבר כמו שהוא לאפליקציה, שמפענחת אותו.
+// שגיאה מהאתר החיצוני = 422 (ולא 502, שהאפליקציה מפרשת כתקלת תרגום)
 app.get('/api/external', async (c) => {
   const url = c.req.query('url') ?? '';
   try {
-    const res = await fetchExternal(url);
-    return new Response(res.body, {
+    const { res, finalUrl } = await fetchExternal(url);
+    return new Response(res.body ? limitStream(res.body) : null, {
       headers: {
         'Content-Type': res.headers.get('content-type') ?? 'application/octet-stream',
+        'X-Final-Url': encodeURI(finalUrl),
+        'X-File-Name': encodeURIComponent(fileNameFromDisposition(res.headers.get('content-disposition'))),
         'Cache-Control': 'private, max-age=3600',
       },
     });
   } catch (e) {
-    return c.json({ error: e instanceof Error ? e.message : 'ההורדה נכשלה' }, 502);
+    return c.json({ error: e instanceof Error ? e.message : 'ההורדה נכשלה' }, 422);
   }
 });
 
@@ -562,6 +568,43 @@ app.put('/api/annotations', async (c) => {
   }
   await store.upsertAnnotations(c.env.DB, items as Annotation[]);
   return c.json({ ok: true });
+});
+
+// ---------- מאגרים שהמשתמש הוסיף ----------
+
+app.get('/api/repos', async (c) => c.json({ items: await store.listRepos(c.env.DB) }));
+
+app.put('/api/repos', async (c) => {
+  const body = await c.req.json<{ items?: unknown[] }>();
+  const items = Array.isArray(body.items) ? body.items : [];
+  if (items.length > 100) return c.json({ error: 'יותר מדי רשומות' }, 400);
+  for (const it of items) {
+    const err = validateRepo(it);
+    if (err) return c.json({ error: err }, 400);
+  }
+  await store.upsertRepos(c.env.DB, items as Repo[]);
+  return c.json({ ok: true });
+});
+
+// רשימת הספרים במאגר (או בתיקייה בתוכו): דרייב, OPDS או דף עם קישורים
+app.get('/api/repos/browse', async (c) => {
+  const url = c.req.query('url') ?? '';
+  try {
+    const folder = driveFolderId(url);
+    if (folder) {
+      const { res } = await fetchExternal(`https://drive.google.com/embeddedfolderview?id=${encodeURIComponent(folder)}`);
+      const listing = parseDriveFolder(await readTextLimited(res));
+      return c.json({ listing });
+    }
+    const { res, finalUrl } = await fetchExternal(url);
+    const type = res.headers.get('content-type') ?? '';
+    if (!/xml|html|text\/plain|atom/i.test(type) && type) return c.json({ error: 'הכתובת היא קובץ, לא מאגר. הדביקו אותה בשדה "ייבוא מקישור".' }, 400);
+    const text = await readTextLimited(res);
+    const listing = looksLikeOpds(text) ? parseOpds(text, finalUrl) : parseLinkPage(text, finalUrl);
+    return c.json({ listing });
+  } catch (e) {
+    return c.json({ error: e instanceof Error ? e.message : 'טעינת המאגר נכשלה' }, 422);
+  }
 });
 
 // ---------- מילים שמורות ----------
