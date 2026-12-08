@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { parseSentenceId, type BookMeta } from '../../shared/book';
 import { deleteBook, friendlyError, importBook, listBooks, searchGutenberg, type SearchResult } from './api';
-import { levelRank } from './levels';
+import { FILTER_LEVELS } from './levels';
+import { EMPTY_FILTER, filterAndSort, isFiltering, type LengthBucket, type MySort, type ReadState, type ShelfFilter } from './shelfFilter';
 import { langName } from '../../shared/lang';
 import { Cover } from './Cover';
 import { Icon } from './Icon';
@@ -11,7 +12,32 @@ import { useSheetDrag } from './useSheetDrag';
 import { loadLocalPosition } from './position';
 import { ACCEPT, uploadFile } from './upload';
 
-type MySort = 'recent' | 'title' | 'level';
+const SORTS: { value: MySort; label: string }[] = [
+  { value: 'recent', label: 'נוסף לאחרונה' },
+  { value: 'opened', label: 'נפתח לאחרונה' },
+  { value: 'title', label: 'שם (א-ב)' },
+  { value: 'level', label: 'רמה' },
+  { value: 'length', label: 'אורך (מהקצר)' },
+];
+const LENGTHS: { value: Exclude<LengthBucket, ''>; label: string }[] = [
+  { value: 'short', label: 'קצר' },
+  { value: 'medium', label: 'בינוני' },
+  { value: 'long', label: 'ארוך' },
+];
+const STATES: { value: Exclude<ReadState, ''>; label: string }[] = [
+  { value: 'unread', label: 'לא התחלתי' },
+  { value: 'reading', label: 'באמצע' },
+  { value: 'done', label: 'סיימתי' },
+];
+const FILTER_KEY = 'reader.libraryFilter';
+
+function loadFilter(): ShelfFilter {
+  try {
+    return { ...EMPTY_FILTER, ...JSON.parse(localStorage.getItem(FILTER_KEY) || '{}') };
+  } catch {
+    return EMPTY_FILTER;
+  }
+}
 
 /** אחוז הקריאה שנשמר בפעם האחרונה שהספר היה פתוח */
 function readPercent(bookId: string): number | null {
@@ -76,11 +102,22 @@ export function Library({ onOpen: openBook, onOpenSettings, onOpenCatalog, onOpe
   const [uploading, setUploading] = useState<string | null>(null);
   const [mySort, setMySort] = useState<MySort>(() => {
     try {
-      return (localStorage.getItem(SORT_KEY) as MySort) || 'recent';
+      const v = localStorage.getItem(SORT_KEY) as MySort;
+      return SORTS.some((s) => s.value === v) ? v : 'recent';
     } catch {
       return 'recent';
     }
   });
+  const [filter, setFilterState] = useState<ShelfFilter>(loadFilter);
+  const [filterOpen, setFilterOpen] = useState(() => isFiltering(loadFilter()));
+  const setFilter = (f: ShelfFilter) => {
+    setFilterState(f);
+    try {
+      localStorage.setItem(FILTER_KEY, JSON.stringify(f));
+    } catch {
+      /* ignore */
+    }
+  };
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResult[] | null>(null);
@@ -134,13 +171,15 @@ export function Library({ onOpen: openBook, onOpenSettings, onOpenCatalog, onOpe
 
   const have = new Set(books?.map((b) => b.id));
 
-  const sorted = useMemo(() => {
-    if (!books) return null;
-    const list = [...books];
-    if (mySort === 'title') list.sort((a, b) => a.title.localeCompare(b.title, 'en', { sensitivity: 'base' }));
-    if (mySort === 'level') list.sort((a, b) => levelRank(a.level) - levelRank(b.level));
-    return list;
-  }, [books, mySort]);
+  const sorted = useMemo(
+    () =>
+      books &&
+      filterAndSort(books, filter, mySort, {
+        percent: readPercent,
+        lastOpened: (id) => Math.max(loadLocalPosition(id)?.updatedAt ?? 0, lastOpened(id)),
+      }),
+    [books, mySort, filter],
+  );
 
   const onUpload = async (file: File | undefined) => {
     if (!file) return;
@@ -167,7 +206,10 @@ export function Library({ onOpen: openBook, onOpenSettings, onOpenCatalog, onOpe
     }
     return best?.b ?? null;
   }, [books]);
-  const shelf = sorted?.filter((b) => b.id !== current?.id) ?? null;
+  // בזמן סינון גם הספר הנוכחי מופיע במדף, כדי שהתוצאה תהיה שלמה
+  const filtering = isFiltering(filter);
+  const shelf = (filtering ? sorted : sorted?.filter((b) => b.id !== current?.id)) ?? null;
+  const showControls = !!books && books.length > 2;
 
   const toDelete = books?.find((b) => b.id === menuFor);
 
@@ -360,12 +402,22 @@ export function Library({ onOpen: openBook, onOpenSettings, onOpenCatalog, onOpe
         </p>
       )}
 
-      {shelf && shelf.length > 0 && (
+      {shelf && (shelf.length > 0 || filtering) && (
         <section aria-labelledby="h-books">
           <div class="row shelf-head">
-            <h2 id="h-books">{current ? 'עוד בספרייה' : 'הספרים שלי'}</h2>
+            <h2 id="h-books">{filtering ? 'תוצאות הסינון' : current ? 'עוד בספרייה' : 'הספרים שלי'}</h2>
             <span class="spacer" />
-            {books && books.length > 2 && (
+            {showControls && (
+              <button
+                class={`icon-btn filter-btn ${filtering ? 'active' : ''}`}
+                aria-label="סינון"
+                aria-expanded={filterOpen}
+                onClick={() => setFilterOpen(!filterOpen)}
+              >
+                <Icon name="filter" size={18} />
+              </button>
+            )}
+            {showControls && (
               <select
                 class="sort-select"
                 aria-label="מיון הספרים שלי"
@@ -380,12 +432,32 @@ export function Library({ onOpen: openBook, onOpenSettings, onOpenCatalog, onOpe
                   }
                 }}
               >
-                <option value="recent">נוסף לאחרונה</option>
-                <option value="title">שם (א-ב)</option>
-                <option value="level">רמה</option>
+                {SORTS.map((s) => (
+                  <option key={s.value} value={s.value}>
+                    {s.label}
+                  </option>
+                ))}
               </select>
             )}
           </div>
+          {showControls && filterOpen && (
+            <div class="filters shelf-filters">
+              <FilterChips
+                label="רמה"
+                options={FILTER_LEVELS.map((l) => ({ value: l, label: l }))}
+                value={filter.level}
+                onChange={(level) => setFilter({ ...filter, level })}
+              />
+              <FilterChips label="אורך" options={LENGTHS} value={filter.length} onChange={(length) => setFilter({ ...filter, length })} />
+              <FilterChips label="מצב קריאה" options={STATES} value={filter.state} onChange={(state) => setFilter({ ...filter, state })} />
+              {filtering && (
+                <button class="link-btn" onClick={() => setFilter(EMPTY_FILTER)}>
+                  ניקוי הסינון
+                </button>
+              )}
+            </div>
+          )}
+          {shelf.length === 0 && <p class="muted">אין ספרים שמתאימים לסינון.</p>}
           <ul class="shelf">
             {shelf.map((b) => {
               const pct = readPercent(b.id);
@@ -445,6 +517,30 @@ export function Library({ onOpen: openBook, onOpenSettings, onOpenCatalog, onOpe
         </div>
       )}
     </main>
+  );
+}
+
+/** קבוצת כפתורי סינון; לחיצה על הכפתור הפעיל מבטלת אותו */
+function FilterChips<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: { value: T; label: string }[];
+  value: T | '';
+  onChange: (v: T | '') => void;
+}) {
+  return (
+    <div class="chips" role="group" aria-label={label}>
+      <span class="chips-label muted small">{label}</span>
+      {options.map((o) => (
+        <button key={o.value} class="chip" aria-pressed={value === o.value} onClick={() => onChange(value === o.value ? '' : o.value)}>
+          {o.label}
+        </button>
+      ))}
+    </div>
   );
 }
 

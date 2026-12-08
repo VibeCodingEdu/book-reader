@@ -36,6 +36,7 @@ const PATHS = {
   skipForward: <path d="M6 5v14l10-7zM18 5v14" />,
   star: <path d="M12 3.8l2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z" />,
   plus: <path d="M12 5v14M5 12h14" />,
+  filter: <path d="M4 5h16l-6.2 7.6V19l-3.6-1.8v-4.6z" />,
   search: (
     <>
       <circle cx="11" cy="11" r="6.5" />
