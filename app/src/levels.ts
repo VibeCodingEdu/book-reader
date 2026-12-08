@@ -26,3 +26,9 @@ export function levelMatches(level: string | undefined, selected: Set<string>): 
 }
 
 export const FILTER_LEVELS = ORDER;
+
+/** הרמה שמוצגת לספר: מהקטלוג אם יש, אחרת ההערכה לפי רשימות המילים */
+export function bookLevel(b: { level?: string; vocab?: { level: string } }): { level?: string; estimated: boolean } {
+  if (b.level) return { level: b.level, estimated: false };
+  return b.vocab?.level ? { level: b.vocab.level, estimated: true } : { estimated: false };
+}

@@ -13,10 +13,15 @@ describe('parseSettings', () => {
   it('שומר ערכים תקינים', () => {
     const s = parseSettings(
       JSON.stringify({ theme: 'eink', fontSize: 24, fontFamily: 'sans', lineHeight: 1.8, margin: 32, engine: 'gemini-flash-lite', autoTranslate: false, viewMode: 'study', parallel: 'hide', newPerDay: 15, practiceMode: 'type', ttsVoice: 'en-US-Wavenet-D',
-      markNames: false, updatedAt: 5 }),
+      markNames: false, knownLevel: 3, updatedAt: 5 }),
     );
     expect(s).toEqual({ theme: 'eink', fontSize: 24, fontFamily: 'sans', lineHeight: 1.8, margin: 32, engine: 'gemini-flash-lite', autoTranslate: false, viewMode: 'study', parallel: 'hide', newPerDay: 15, practiceMode: 'type', ttsVoice: 'en-US-Wavenet-D',
-      markNames: false, updatedAt: 5 });
+      markNames: false, knownLevel: 3, updatedAt: 5 });
+  });
+
+  it('רמת מילים מוכרות מחוץ לטווח מתאפסת ל-A2', () => {
+    expect(parseSettings(JSON.stringify({ knownLevel: 9 })).knownLevel).toBe(1);
+    expect(parseSettings(JSON.stringify({ knownLevel: 1.5 })).knownLevel).toBe(1);
   });
 
   it('קול הקראה לא תקין מתאפס', () => {

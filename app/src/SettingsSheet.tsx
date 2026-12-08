@@ -10,6 +10,7 @@ import { DEFAULT_SETTINGS, type DeviceSettings, type FontFamily, type Theme } fr
 import { Icon, type IconName } from './Icon';
 import { SpendDetails } from './SpendDetails';
 import { useSheetDrag } from './useSheetDrag';
+import { KNOWN_LEVELS } from './difficulty';
 import { VoicePicker } from './VoicePicker';
 
 const FONTS: { id: FontFamily; label: string }[] = [
@@ -278,6 +279,29 @@ export function SettingsSheet({ settings: s, session, onChange, onClose, onLogou
         {/* ---------- הקראה ---------- */}
         <Section icon="headphones" title="הקראה" hint="הקול שבו הספר מוקרא (כפתור האוזניות בספר). החלפת קול מכינה את הפרק מחדש, פעם אחת לכל פרק.">
           <VoicePicker voice={s.ttsVoice} onChange={(ttsVoice) => set({ ttsVoice })} />
+        </Section>
+
+        {/* ---------- ספרייה ---------- */}
+        <Section icon="books" title="רמת קושי בספרייה">
+          <Row
+            label="מילים שאני מכיר"
+            hint="לחישוב אחוז המילים הלא מוכרות בכל ספר. גם מילים שהגיעו בתרגול ל״כמעט ידועה״ נחשבות מוכרות."
+          >
+            <Stepper
+              value={`עד ${KNOWN_LEVELS[s.knownLevel]}`}
+              decLabel="רמה נמוכה יותר"
+              incLabel="רמה גבוהה יותר"
+              onDec={() => set({ knownLevel: Math.max(0, s.knownLevel - 1) })}
+              onInc={() => set({ knownLevel: Math.min(KNOWN_LEVELS.length - 1, s.knownLevel + 1) })}
+            />
+          </Row>
+          <p class="set-note">
+            רשימות המילים:
+            <br />
+            <span dir="ltr">CEFR-J Wordlist 1.5 (Tono Laboratory, TUFS)</span>
+            <br />
+            <span dir="ltr">Octanove Vocabulary Profile C1/C2 (CC BY-SA 4.0)</span>
+          </p>
         </Section>
 
         {/* ---------- תרגול ---------- */}

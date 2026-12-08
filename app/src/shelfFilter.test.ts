@@ -47,3 +47,19 @@ describe('filterAndSort', () => {
     expect(ids(filterAndSort(books, { ...EMPTY_FILTER, state: 'unread' }, 'recent', info))).toEqual(['c-long']);
   });
 });
+
+describe('רמה משוערת ואחוז מילים לא מוכרות', () => {
+  const vocab = (level: string) => ({ v: 1, total: 1000, bands: [0, 0, 0, 0, 0, 0, 0], top: [], level });
+  const est = { ...book('est', 10_000), vocab: vocab('B1') };
+  const cat = { ...book('cat', 10_000, 'A2'), vocab: vocab('C1') };
+  const list = [est, cat, book('none', 10_000)];
+  it('סינון לפי רמה: רמת הקטלוג קודמת להערכה', () => {
+    expect(ids(filterAndSort(list, { ...EMPTY_FILTER, level: 'B1' }, 'recent', info))).toEqual(['est']);
+    expect(ids(filterAndSort(list, { ...EMPTY_FILTER, level: 'C1' }, 'recent', info))).toEqual([]);
+  });
+  it('מיון לפי אחוז מילים לא מוכרות; ספר בלי חישוב בסוף', () => {
+    const unk: Record<string, number> = { est: 12, cat: 4 };
+    const i2 = { ...info, unknown: (b: BookMeta) => unk[b.id] ?? null };
+    expect(ids(filterAndSort(list, EMPTY_FILTER, 'unknown', i2))).toEqual(['cat', 'est', 'none']);
+  });
+});

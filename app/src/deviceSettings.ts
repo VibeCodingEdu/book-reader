@@ -24,6 +24,8 @@ export interface DeviceSettings {
   practiceMode: PracticeMode;
   /** קול ההקראה (Google TTS), למשל en-US-Wavenet-D; ריק = עוד לא נבחר */
   ttsVoice: string;
+  /** עד איזו רמת CEFR המילים נחשבות מוכרות (0 = A1 ... 4 = C1) – לאחוז המילים הלא מוכרות בספרייה */
+  knownLevel: number;
   updatedAt: number;
 }
 
@@ -49,6 +51,7 @@ export const DEFAULT_SETTINGS: DeviceSettings = {
   newPerDay: 10,
   practiceMode: 'reveal',
   ttsVoice: '',
+  knownLevel: 1,
   updatedAt: 0,
 };
 
@@ -75,6 +78,7 @@ export function normalizeSettings(obj: Partial<DeviceSettings> | null | undefine
     newPerDay: Number.isInteger(o.newPerDay) ? num(o.newPerDay, 0, 50, DEFAULT_SETTINGS.newPerDay) : DEFAULT_SETTINGS.newPerDay,
     practiceMode: PRACTICE_MODES.includes(o.practiceMode as PracticeMode) ? (o.practiceMode as PracticeMode) : 'reveal',
     ttsVoice: typeof o.ttsVoice === 'string' && /^[a-z]{2,3}-[A-Z]{2}-(Wavenet|Neural2)-[A-Z]$/.test(o.ttsVoice) ? o.ttsVoice : '',
+    knownLevel: Number.isInteger(o.knownLevel) ? num(o.knownLevel, 0, 4, DEFAULT_SETTINGS.knownLevel) : DEFAULT_SETTINGS.knownLevel,
     updatedAt: typeof o.updatedAt === 'number' ? o.updatedAt : 0,
   };
 }

@@ -1,9 +1,9 @@
 // סינון ומיון "הספרים שלי": רמה, אורך ומצב קריאה. פונקציות טהורות – הנתונים מבחוץ.
 
 import type { BookMeta } from '../../shared/book';
-import { levelMatches, levelRank } from './levels';
+import { bookLevel, levelMatches, levelRank } from './levels';
 
-export type MySort = 'recent' | 'opened' | 'title' | 'level' | 'length';
+export type MySort = 'recent' | 'opened' | 'title' | 'level' | 'unknown' | 'length';
 export type LengthBucket = '' | 'short' | 'medium' | 'long';
 export type ReadState = '' | 'unread' | 'reading' | 'done';
 
@@ -37,18 +37,25 @@ export function readState(percent: number | null): Exclude<ReadState, ''> {
 export interface ShelfInfo {
   percent: (id: string) => number | null;
   lastOpened: (id: string) => number;
+  /** אחוז המילים הלא מוכרות (null = עוד לא חושב) */
+  unknown?: (b: BookMeta) => number | null;
 }
 
 export function filterAndSort(books: BookMeta[], f: ShelfFilter, sort: MySort, info: ShelfInfo): BookMeta[] {
   const list = books.filter(
     (b) =>
-      (!f.level || levelMatches(b.level, new Set([f.level]))) &&
+      (!f.level || levelMatches(bookLevel(b).level, new Set([f.level]))) &&
       (!f.length || lengthBucket(b.wordCount) === f.length) &&
       (!f.state || readState(info.percent(b.id)) === f.state),
   );
   // השרת מחזיר מהחדש לישן, ולכן 'recent' משאיר את הסדר כמו שהוא
   if (sort === 'title') list.sort((a, b) => a.title.localeCompare(b.title, 'en', { sensitivity: 'base' }));
-  if (sort === 'level') list.sort((a, b) => levelRank(a.level) - levelRank(b.level));
+  if (sort === 'level') list.sort((a, b) => levelRank(bookLevel(a).level) - levelRank(bookLevel(b).level));
+  if (sort === 'unknown') {
+    // ספר שעוד לא חושב – בסוף
+    const u = (b: BookMeta) => info.unknown?.(b) ?? Infinity;
+    list.sort((a, b) => u(a) - u(b));
+  }
   if (sort === 'length') list.sort((a, b) => a.wordCount - b.wordCount);
   if (sort === 'opened') list.sort((a, b) => info.lastOpened(b.id) - info.lastOpened(a.id));
   return list;

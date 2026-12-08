@@ -1,7 +1,11 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { parseSentenceId, type BookMeta } from '../../shared/book';
-import { deleteBook, friendlyError, importBook, listBooks, searchGutenberg, type SearchResult } from './api';
-import { FILTER_LEVELS } from './levels';
+import { deleteBook, friendlyError, getBook, importBook, listBooks, searchGutenberg, type SearchResult } from './api';
+import { isVocabProfile } from '../../shared/cefr';
+import { bookLevel, FILTER_LEVELS } from './levels';
+import { learnedForms, unknownOf } from './difficulty';
+import { idbGet } from './idb';
+import type { SavedWord } from '../../shared/words';
 import { EMPTY_FILTER, filterAndSort, isFiltering, type LengthBucket, type MySort, type ReadState, type ShelfFilter } from './shelfFilter';
 import { langName } from '../../shared/lang';
 import { Cover } from './Cover';
@@ -19,6 +23,7 @@ const SORTS: { value: MySort; label: string }[] = [
   { value: 'opened', label: 'נפתח לאחרונה' },
   { value: 'title', label: 'שם (א-ב)' },
   { value: 'level', label: 'רמה' },
+  { value: 'unknown', label: 'מילים לא מוכרות (מהמעט)' },
   { value: 'length', label: 'אורך (מהקצר)' },
 ];
 const LENGTHS: { value: Exclude<LengthBucket, ''>; label: string }[] = [
@@ -93,9 +98,11 @@ interface Props {
   onOpenWords: () => void;
   onPractice: () => void;
   newPerDay: number;
+  /** עד איזו רמה המילים נחשבות מוכרות (מההגדרות) */
+  knownLevel: number;
 }
 
-export function Library({ onOpen: openBook, onOpenSettings, onOpenCatalog, onOpenWords, onPractice, newPerDay }: Props) {
+export function Library({ onOpen: openBook, onOpenSettings, onOpenCatalog, onOpenWords, onPractice, newPerDay, knownLevel }: Props) {
   const onOpen = (b: BookMeta) => {
     markOpened(b.id);
     openBook(b);
@@ -139,6 +146,35 @@ export function Library({ onOpen: openBook, onOpenSettings, onOpenCatalog, onOpe
   useEffect(() => {
     refresh();
   }, []);
+
+  // ספרים ישנים בלי רמה משוערת: מבקשים כל אחד בנפרד (השרת מחשב ושומר), ברקע ובזה אחר זה.
+  // ספר שנכשל פשוט נשאר בלי רמה עד הטעינה הבאה.
+  const missingVocab = books?.filter((b) => !isVocabProfile(b.vocab)).map((b) => b.id).join(',') ?? '';
+  // ספרים שכבר התבקשו (גם אם נכשלו) – כל ספר פעם אחת לכל פתיחה של הספרייה
+  const vocabTried = useRef(new Set<string>());
+  useEffect(() => {
+    const ids = missingVocab.split(',').filter((id) => id && !vocabTried.current.has(id));
+    ids.forEach((id) => vocabTried.current.add(id));
+    (async () => {
+      for (const id of ids) {
+        try {
+          const fresh = await getBook(id);
+          if (isVocabProfile(fresh.vocab)) setBooks((list) => list && list.map((b) => (b.id === id ? fresh : b)));
+        } catch {
+          /* ממשיכים לספר הבא */
+        }
+      }
+    })();
+  }, [missingVocab]);
+
+  // המילים שכבר נלמדו (מהמכשיר) – יורדות מאחוז המילים הלא מוכרות
+  const [learned, setLearned] = useState<Set<string>>(() => new Set());
+  useEffect(() => {
+    idbGet<{ items: SavedWord[] }>('words')
+      .then((s) => s && setLearned(learnedForms(s.items)))
+      .catch(() => {});
+  }, []);
+  const unknown = (b: BookMeta) => unknownOf(b, knownLevel, learned);
 
   const doImport = async (id: number, hint?: { title: string; author: string }) => {
     setImporting(id);
@@ -187,8 +223,9 @@ export function Library({ onOpen: openBook, onOpenSettings, onOpenCatalog, onOpe
       filterAndSort(books, filter, mySort, {
         percent: readPercent,
         lastOpened: (id) => Math.max(loadLocalPosition(id)?.updatedAt ?? 0, lastOpened(id)),
+        unknown,
       }),
-    [books, mySort, filter],
+    [books, mySort, filter, knownLevel, learned],
   );
 
   const onUpload = async (file: File | undefined) => {
@@ -475,17 +512,30 @@ export function Library({ onOpen: openBook, onOpenSettings, onOpenCatalog, onOpe
           <ul class="shelf">
             {shelf.map((b) => {
               const pct = readPercent(b.id);
+              const lv = bookLevel(b);
+              const unk = unknown(b);
               return (
                 <li key={b.id} class="shelf-item">
                   <button class="shelf-open" onClick={() => onOpen(b)}>
                     <Cover book={b} />
-                    {b.level && <span class="level cover-level">{b.level}</span>}
+                    {lv.level && (
+                      <span
+                        class={`level cover-level ${lv.estimated ? 'estimated' : ''}`}
+                        title={lv.estimated ? 'רמה משוערת לפי רשימות המילים' : undefined}
+                      >
+                        {/* bdi: בלי זה הכיוון מימין לשמאל מציג "B1~" */}
+                        <bdi>{lv.estimated ? `~${lv.level}` : lv.level}</bdi>
+                      </span>
+                    )}
                     <span class="shelf-title en" lang="en">
                       {b.title}
                     </span>
                     <span class="shelf-meta" title={`${Math.max(1, Math.round(b.wordCount / 1000))} אלף מילים`}>
                       {timeNote(b, pct)}
                     </span>
+                    {unk !== null && (
+                      <span class="shelf-meta">{unk}% מילים לא מוכרות</span>
+                    )}
                     {b.lang && b.lang !== 'en' && (
                       <span class="lang-badge" title="הטקסט לא באנגלית">
                         {langName(b.lang)} · לא באנגלית

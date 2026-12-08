@@ -130,6 +130,8 @@ export const searchGutenberg = (q: string) =>
   request<{ results: SearchResult[] }>(`/api/gutenberg/search?q=${encodeURIComponent(q)}`).then((r) => r.results);
 
 export const listBooks = () => request<{ books: BookMeta[] }>('/api/books').then((r) => r.books);
+/** ספר אחד; ספר ישן מקבל בדרך את פרופיל המילים שלו (רמה משוערת) */
+export const getBook = (id: string) => request<{ book: BookMeta }>(`/api/books/${encodeURIComponent(id)}`).then((r) => r.book);
 
 /** hint: שם ומחבר שהאפליקציה כבר יודעת (מהצעה או מחיפוש) – למקרה שהקטלוג לא זמין */
 export const importBook = (gutenbergId: number, hint?: { title: string; author: string }) =>

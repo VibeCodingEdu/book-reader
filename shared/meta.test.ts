@@ -21,6 +21,7 @@ const full: Required<BookMeta> = {
   wordCount: 7,
   chapterTitles: ['Chapter 1', 'Chapter 2'],
   chapterWords: [5, 2],
+  vocab: { v: 1, total: 7, bands: [5, 2, 0, 0, 0, 0, 0], top: [['seven', 1, 1]], level: 'A2' },
 };
 
 describe('normalizeMeta', () => {

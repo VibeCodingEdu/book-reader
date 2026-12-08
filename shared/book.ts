@@ -1,3 +1,5 @@
+import { isVocabProfile, type VocabProfile } from './cefr';
+
 // פורמט הספר הפנימי, משותף לשרת ולאפליקציה.
 // כל מקור (Gutenberg, EPUB, TXT...) מומר למבנה הזה בזמן הייבוא.
 //
@@ -23,6 +25,8 @@ export interface BookMeta {
   chapterTitles: string[];
   /** מספר המילים בכל פרק – לחישוב התקדמות (ספרים ישנים מקבלים אותו בפתיחה הראשונה) */
   chapterWords?: number[];
+  /** פרופיל המילים לפי רמות CEFR – לרמה משוערת ולאחוז מילים לא מוכרות (מחושב בשרת, ראו cefr.ts) */
+  vocab?: VocabProfile;
 }
 
 export interface Chapter {
@@ -76,6 +80,8 @@ export function normalizeMeta(input: MetaInput, chapters: Chapter[]): BookMeta {
     wordCount: countChapterWords(chapters),
     chapterTitles: chapters.map((c) => clip(c.title, 200)),
     chapterWords: chapters.map(wordsInChapter),
+    // השרת מחשב את הפרופיל מחדש בכל שמירה; כאן רק מעבירים פרופיל תקין
+    vocab: isVocabProfile(input.vocab) ? input.vocab : undefined,
   };
   // שדות אופציונליים ריקים לא נשמרים
   return Object.fromEntries(Object.entries(all).filter(([, v]) => v !== undefined)) as unknown as BookMeta;

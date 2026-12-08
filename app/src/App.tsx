@@ -157,6 +157,7 @@ export function App() {
           onOpenWords={() => setShowWords(true)}
           onPractice={() => setShowPractice(true)}
           newPerDay={settings.newPerDay}
+          knownLevel={settings.knownLevel}
         />
       )}
       {showSettings && (

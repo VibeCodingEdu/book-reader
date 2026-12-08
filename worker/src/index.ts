@@ -31,6 +31,7 @@ import { looksLikeOpds, parseDriveFolder, parseLinkPage, parseOpds, validateRepo
 import { passphraseMatches, signToken, verifyToken, type TokenPayload } from './auth';
 import { importGutenberg, searchGutenberg } from './gutenberg';
 import * as store from './store';
+import { ensureVocab, withVocab } from './vocab';
 import { coverSourceFor, decodeCoverDataUrl, downloadCover, RETRY_MISSING_MS } from './covers';
 import { EngineUnavailable, getEngine, getSentenceEngine, pickEngineId, pickSentenceEngineId, findNames } from './translate/engines';
 import { cleanNames, type NamesResponse } from '../../shared/names';
@@ -123,6 +124,8 @@ app.get('/api/gutenberg/search', async (c) => {
 app.get('/api/books', async (c) => {
   // ספרים ישנים מקבלים כאן (פעם אחת) מספר מילים לכל פרק, לחישוב התקדמות
   const books = await Promise.all((await store.listBooks(c.env.DB)).map((b) => store.ensureChapterWords(c.env.DB, b)));
+  // פרופיל מילים לספרים ישנים לא מחושב כאן (קורא את כל הפרקים): האפליקציה מבקשת
+  // כל ספר כזה בנפרד דרך /api/books/:id, כך שספר כבד לא מעכב את טעינת הספרייה
   return c.json({ books });
 });
 
@@ -131,8 +134,9 @@ app.post('/api/books/import', async (c) => {
   const id = Number(body.gutenbergId);
   if (!Number.isInteger(id) || id <= 0) return c.json({ error: 'מספר ספר לא תקין' }, 400);
   const hint = typeof body.title === 'string' ? { title: body.title.slice(0, 200), author: String(body.author ?? '').slice(0, 200) } : undefined;
-  const { meta, chapters } = await importGutenberg(id, hint);
-  await store.saveBook(c.env.DB, meta, chapters);
+  const imported = await importGutenberg(id, hint);
+  const meta = withVocab(imported.meta, imported.chapters);
+  await store.saveBook(c.env.DB, meta, imported.chapters);
   return c.json({ book: meta });
 });
 
@@ -142,7 +146,7 @@ app.post('/api/books/upload', async (c) => {
   const err = validateUpload(body.meta, body.chapters);
   if (err) return c.json({ error: err }, 400);
   const chapters = body.chapters!;
-  const clean = normalizeMeta(body.meta!, chapters);
+  const clean = withVocab(normalizeMeta(body.meta!, chapters), chapters);
   await store.saveBook(c.env.DB, clean, chapters);
   // כריכה שחולצה מקובץ EPUB (אופציונלי; כריכה לא תקינה פשוט לא נשמרת)
   const cover = decodeCoverDataUrl(body.cover);
@@ -190,7 +194,8 @@ app.get('/api/external', async (c) => {
 
 app.get('/api/books/:id', async (c) => {
   const book = await store.getBook(c.env.DB, c.req.param('id'));
-  return book ? c.json({ book: await store.ensureChapterWords(c.env.DB, book) }) : c.json({ error: 'הספר לא נמצא' }, 404);
+  if (!book) return c.json({ error: 'הספר לא נמצא' }, 404);
+  return c.json({ book: await ensureVocab(c.env.DB, await store.ensureChapterWords(c.env.DB, book)) });
 });
 
 app.delete('/api/books/:id', async (c) => {
