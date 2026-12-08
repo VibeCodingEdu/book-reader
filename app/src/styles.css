@@ -13,6 +13,7 @@
   --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
   --hl: #e08a1e;
   --hl-text: #a35a0b;
+  --name-color: #7b3f8c;
   --ghost-hover: color-mix(in srgb, var(--fg) 6%, transparent);
   --ok: #2f6b3a;
   --bad: #a3321f;
@@ -43,6 +44,7 @@
   --accent-fg: #0f1522;
   --hl: #f0a24a;
   --hl-text: #f0a24a;
+  --name-color: #cfa6e0;
   --ok: #8fcf9b;
   --bad: #f19a88;
   --shadow: none;
@@ -62,6 +64,7 @@
   --accent-fg: #fff8ec;
   --hl: #c9761a;
   --hl-text: #94520a;
+  --name-color: #7a3566;
   --ok: #3f6a2e;
   --bad: #9c2f1c;
 }
@@ -79,6 +82,7 @@
   --accent-soft: transparent;
   --hl: #000000;
   --hl-text: #000000;
+  --name-color: #000000;
   --ghost-hover: transparent;
   --ok: #000000;
   --bad: #000000;
@@ -745,6 +749,9 @@ button.danger { background: var(--bad); border-color: var(--bad); color: #fff; }
 
 /* ---------- מילים שמורות (אבן דרך 3א) ---------- */
 /* סימון בטקסט: קו תחתון לפי שלב. אותו מבנה גם ב-E-ink, אבל בדפוסי קו שונים (בלי צבע). */
+/* שמות פרטיים: צבע בטלפון, small caps ב-E-ink */
+.w.pn { color: var(--name-color); }
+:root[data-theme='eink'] .w.pn { font-variant: small-caps; }
 .w.sv { text-decoration-line: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 .w.sv-new { text-decoration-color: var(--hl); }
 .w.sv-learning { text-decoration-color: color-mix(in srgb, var(--accent) 70%, var(--hl)); text-decoration-style: dashed; }

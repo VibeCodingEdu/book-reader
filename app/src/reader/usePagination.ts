@@ -2,7 +2,7 @@
 // אחרי כל שינוי פריסה (גופן, גודל, מכשיר) מחשבים מחדש באיזה עמוד מתחיל משפט העוגן.
 
 import type { RefObject } from 'preact';
-import { useCallback, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Chapter } from '../../../shared/book';
 import type { DeviceSettings } from '../deviceSettings';
 import { anchorForPage, clampPage, pageForAnchor, pageOf, type SentenceStart } from '../paging';
@@ -82,6 +82,12 @@ export function usePagination({ chapter, settings, targetRef, onPageChange }: Op
     document.fonts?.ready.then(() => relayout());
   }, [relayout, settings.fontSize, settings.fontFamily, settings.lineHeight]);
 
+  // מעבר מ/אל E-ink משנה את רוחב השמות הפרטיים (small caps) – מעמדים אחרי שהערכה הוחלה
+  useEffect(() => {
+    const id = requestAnimationFrame(() => relayout());
+    return () => cancelAnimationFrame(id);
+  }, [settings.theme]);
+
   const goToPage = useCallback((p: number) => {
     const target = clampPage(p, pageCountRef.current);
     const anchor = anchorForPage(startsRef.current, target);
@@ -134,5 +140,5 @@ export function usePagination({ chapter, settings, targetRef, onPageChange }: Op
       }
     : undefined;
 
-  return { viewportRef, pagesRef, dims, page, pageCount, anchorRef, nextPage, prevPage, showElement, pagesStyle };
+  return { viewportRef, pagesRef, dims, page, pageCount, anchorRef, nextPage, prevPage, showElement, pagesStyle, relayout };
 }

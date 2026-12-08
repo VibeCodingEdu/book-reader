@@ -209,6 +209,26 @@ function geminiEngine(apiKey: string): Engine {
   };
 }
 
+const NAMES_PROMPT = `You are given one chapter of an English text. List the proper names that appear in it:
+people, characters (including named animals) and places.
+- Copy each name exactly as written in the text, and list every form used (full name, first name alone, surname alone, nickname).
+- Do not include titles (Mr., Lady, King) unless the title alone is how a specific character is called.
+- Do not include nationalities, languages, days, months, holidays, or ordinary words that are capitalized only because they start a sentence.`;
+
+const NAMES_SCHEMA = {
+  type: 'OBJECT',
+  properties: { names: { type: 'ARRAY', items: { type: 'STRING' } } },
+  required: ['names'],
+};
+
+/** שמות פרטיים בקטע טקסט (Gemini בלבד) */
+export async function findNames(apiKey: string, text: string): Promise<{ names: unknown[]; usd: number }> {
+  const { data, usd } = await geminiJson(apiKey, NAMES_PROMPT, text, NAMES_SCHEMA);
+  const names = (data as { names?: unknown }).names;
+  if (!Array.isArray(names)) throw new Error('המנוע לא החזיר תשובה תקינה');
+  return { names, usd };
+}
+
 export function getEngine(id: string, keys: EngineKeys): Engine {
   if (id === 'claude-haiku') {
     if (!keys.ANTHROPIC_API_KEY) throw new EngineUnavailable('חסר מפתח Claude בשרת');

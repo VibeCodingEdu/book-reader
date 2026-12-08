@@ -32,7 +32,8 @@ import { passphraseMatches, signToken, verifyToken, type TokenPayload } from './
 import { importGutenberg, searchGutenberg } from './gutenberg';
 import * as store from './store';
 import { coverSourceFor, decodeCoverDataUrl, downloadCover, RETRY_MISSING_MS } from './covers';
-import { EngineUnavailable, getEngine, getSentenceEngine, pickEngineId, pickSentenceEngineId } from './translate/engines';
+import { EngineUnavailable, getEngine, getSentenceEngine, pickEngineId, pickSentenceEngineId, findNames } from './translate/engines';
+import { cleanNames, type NamesResponse } from '../../shared/names';
 
 export interface Env {
   ALLOWED_ORIGINS: string;
@@ -448,6 +449,48 @@ app.get('/api/translate/chapter-info', async (c) => {
     quota: base === GOOGLE_NMT ? { used, limit: GOOGLE_FREE_CHARS } : null,
     estimateUsd,
   } satisfies ChapterInfoResponse);
+});
+
+// שמות פרטיים בפרק, לסימון בטקסט. נשמר בשרת, כך שכל פרק נשלח ל-Gemini פעם אחת.
+app.post('/api/names', async (c) => {
+  const req = await c.req.json<{ bookId?: unknown; chapterIdx?: unknown }>();
+  const idx = Number(req.chapterIdx);
+  const book = typeof req.bookId === 'string' ? await store.getBook(c.env.DB, req.bookId) : null;
+  if (!book || !Number.isInteger(idx) || idx < 0) return c.json({ error: 'בקשה לא תקינה' }, 400);
+  const pv = parserVersionOf(book);
+  const saved = await store.getChapterNames(c.env.DB, book.id, idx, pv);
+  if (saved) return c.json({ names: saved, available: true } satisfies NamesResponse);
+  const key = c.env.GEMINI_API_KEY;
+  if (!key || (book.lang && !book.lang.startsWith('en'))) return c.json({ names: [], available: false } satisfies NamesResponse);
+
+  const chapter = await store.getChapter(c.env.DB, book.id, idx);
+  if (!chapter) return c.json({ error: 'הפרק לא נמצא' }, 404);
+  const error = await quotaError(c.env.DB, c.env, GEMINI_FALLBACK, 0);
+  if (error) return c.json({ error }, 402);
+
+  // פרק ענק (ספר בלי חלוקה לפרקים) נשלח בחלקים
+  const parts: string[] = [''];
+  for (const p of chapter.paragraphs) {
+    const text = p.join(' ');
+    if (parts[parts.length - 1].length + text.length > 60_000 && parts[parts.length - 1]) parts.push('');
+    parts[parts.length - 1] += `${text}\n`;
+  }
+  const found: unknown[] = [];
+  let usd = 0;
+  try {
+    for (const part of parts.slice(0, 5)) {
+      const r = await findNames(key, part);
+      found.push(...r.names);
+      usd += r.usd;
+    }
+  } catch (e) {
+    console.warn('names', e);
+    if (usd) await store.addSpend(c.env.DB, GEMINI_FALLBACK, usd);
+    return c.json({ error: 'זיהוי השמות נכשל' }, 422);
+  }
+  const names = cleanNames(found);
+  await Promise.all([store.putChapterNames(c.env.DB, book.id, idx, pv, names), store.addSpend(c.env.DB, GEMINI_FALLBACK, usd)]);
+  return c.json({ names, available: true } satisfies NamesResponse);
 });
 
 // תרגום מקביל של פרק שלם. נשמר בשרת לכל ספר, פרק, מנוע וגרסת פענוח.

@@ -1,3 +1,4 @@
+import type { NamesResponse } from '../../shared/names';
 import type { Annotation } from '../../shared/annotations';
 import type { Review } from '../../shared/review';
 import type { SegmentMeta } from '../../shared/audioTimeline';
@@ -252,6 +253,9 @@ export const translateChapter = (req: ChapterTranslateRequest) =>
   request<ChapterTranslateResponse>('/api/translate/chapter', { method: 'POST', body: JSON.stringify(req) });
 
 /** מידע על תרגום פרק לפני שמבצעים אותו: האם שמור, כמה תווים, ואיזה מנוע (בלי עלות) */
+export const getChapterNames = (bookId: string, chapterIdx: number) =>
+  request<NamesResponse>('/api/names', { method: 'POST', body: JSON.stringify({ bookId, chapterIdx }) });
+
 export const getChapterInfo = (bookId: string, chapterIdx: number) =>
   request<ChapterInfoResponse>(`/api/translate/chapter-info?bookId=${encodeURIComponent(bookId)}&chapterIdx=${chapterIdx}`);
 

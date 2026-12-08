@@ -13,6 +13,8 @@ export interface DeviceSettings {
   engine: string; // מנוע התרגום
   /** לחיצה על מילה מתרגמת מיד (אחרת: רק אחרי לחיצה על "תרגם") */
   autoTranslate: boolean;
+  /** סימון שמות של אנשים ומקומות בטקסט */
+  markNames: boolean;
   /** מסך הספר: קריאה (עמודים) או לימוד (משפט בשורה) */
   viewMode: ViewMode;
   /** תרגום מקביל במצב לימוד: כבוי / גלוי / מוסתר עד לחיצה */
@@ -41,6 +43,7 @@ export const DEFAULT_SETTINGS: DeviceSettings = {
   margin: 20,
   engine: '',
   autoTranslate: true,
+  markNames: true,
   viewMode: 'read',
   parallel: 'off',
   newPerDay: 10,
@@ -66,6 +69,7 @@ export function normalizeSettings(obj: Partial<DeviceSettings> | null | undefine
     margin: num(o.margin, 4, 64, DEFAULT_SETTINGS.margin),
     engine: typeof o.engine === 'string' ? o.engine : '',
     autoTranslate: typeof o.autoTranslate === 'boolean' ? o.autoTranslate : true,
+    markNames: typeof o.markNames === 'boolean' ? o.markNames : true,
     viewMode: o.viewMode === 'study' ? 'study' : 'read',
     parallel: o.parallel === 'show' || o.parallel === 'hide' ? o.parallel : 'off',
     newPerDay: Number.isInteger(o.newPerDay) ? num(o.newPerDay, 0, 50, DEFAULT_SETTINGS.newPerDay) : DEFAULT_SETTINGS.newPerDay,

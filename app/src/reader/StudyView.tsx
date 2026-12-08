@@ -12,6 +12,7 @@ import { screenStep, topVisibleId, type RowBox } from './studyAnchor';
 import type { ParallelMode } from '../deviceSettings';
 import { saveProps } from './saveProps';
 import { useSavedMarks } from './useSavedMarks';
+import { useNameMarks } from './useNameMarks';
 import type { ChapterInfoResponse } from '../../../shared/translate';
 import { useSelection } from './useSelection';
 import { useSentenceTranslations, type SentenceTr } from './useSentenceTranslations';
@@ -24,6 +25,7 @@ export function StudyView({ book, settings, ch, clearRef, followRef, onPatchSett
   const listRef = useRef<HTMLDivElement>(null);
   const selection = useSelection({ book, chapter: ch.chapter, settings, rootRef: listRef, savedIndex: words.index });
   useSavedMarks(listRef, ch.chapter, words.index);
+  useNameMarks(listRef, book, ch.chapter, ch.chapterIdx, settings.markNames);
   clearRef.current = selection.clear;
   // הקראה: גוללים למשפט המוקרא כשעוברים למשפט חדש
   followRef.current = (el, newSentence) => {

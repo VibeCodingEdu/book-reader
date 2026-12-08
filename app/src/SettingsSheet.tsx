@@ -270,6 +270,9 @@ export function SettingsSheet({ settings: s, session, onChange, onClose, onLogou
           <Row label="תרגום אוטומטי בלחיצה" hint="כשכבוי: לחיצה על מילה רק מסמנת אותה, ומתרגמים בכפתור ״תרגם״.">
             <Switch checked={s.autoTranslate} onChange={(v) => set({ autoTranslate: v })} label="תרגום אוטומטי בלחיצה על מילה" />
           </Row>
+          <Row label="סימון שמות פרטיים" hint="שמות של אנשים ומקומות מסומנים בטקסט מראש (זיהוי ב-Gemini, פעם אחת לכל פרק).">
+            <Switch checked={s.markNames} onChange={(v) => set({ markNames: v })} label="סימון שמות פרטיים" />
+          </Row>
         </Section>
 
         {/* ---------- הקראה ---------- */}

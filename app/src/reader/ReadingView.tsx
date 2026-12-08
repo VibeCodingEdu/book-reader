@@ -8,6 +8,7 @@ import type { ViewProps } from './viewProps';
 import { usePagination } from './usePagination';
 import { saveProps } from './saveProps';
 import { useSavedMarks } from './useSavedMarks';
+import { useNameMarks } from './useNameMarks';
 import { useSelection } from './useSelection';
 import { useSentenceTranslations } from './useSentenceTranslations';
 
@@ -33,6 +34,7 @@ export function ReadingView({ book, settings, ch, clearRef, followRef, ann, word
   });
   const selection = useSelection({ book, chapter: ch.chapter, settings, rootRef: pg.pagesRef, savedIndex: words.index });
   useSavedMarks(pg.pagesRef, ch.chapter, words.index, pg.dims);
+  useNameMarks(pg.pagesRef, book, ch.chapter, ch.chapterIdx, settings.markNames, pg.dims, pg.relayout);
   clearRef.current = selection.clear;
   // הקראה: מדפדפים לעמוד של המילה המוקראת
   followRef.current = (el) => pg.showElement(el);

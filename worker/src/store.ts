@@ -36,6 +36,7 @@ export async function deleteBook(db: D1Database, id: string): Promise<void> {
     db.prepare('DELETE FROM books WHERE id = ?').bind(id),
     db.prepare('DELETE FROM positions WHERE book_id = ?').bind(id),
     db.prepare('DELETE FROM covers WHERE book_id = ?').bind(id),
+    db.prepare('DELETE FROM chapter_names WHERE book_id = ?').bind(id),
   ]);
 }
 
@@ -178,6 +179,23 @@ export async function putChapterTranslations(
        VALUES (?, ?, ?, ?, ?, ?)`,
     )
     .bind(bookId, idx, engine, parserVersion, JSON.stringify(data), Date.now())
+    .run();
+}
+
+// ---------- שמות פרטיים בפרק ----------
+
+export async function getChapterNames(db: D1Database, bookId: string, idx: number, parserVersion: number): Promise<string[] | null> {
+  const row = await db
+    .prepare('SELECT data FROM chapter_names WHERE book_id = ? AND idx = ? AND parser_version = ?')
+    .bind(bookId, idx, parserVersion)
+    .first<{ data: string }>();
+  return row ? (JSON.parse(row.data) as string[]) : null;
+}
+
+export async function putChapterNames(db: D1Database, bookId: string, idx: number, parserVersion: number, names: string[]): Promise<void> {
+  await db
+    .prepare('INSERT OR REPLACE INTO chapter_names (book_id, idx, parser_version, data, created_at) VALUES (?, ?, ?, ?, ?)')
+    .bind(bookId, idx, parserVersion, JSON.stringify(names), Date.now())
     .run();
 }
 
