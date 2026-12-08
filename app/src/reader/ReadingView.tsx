@@ -22,7 +22,7 @@ function liveMotion(): boolean {
   );
 }
 
-export function ReadingView({ book, settings, ch, clearRef, followRef, ann, words, onEditNote, percent, immersive, onToggleImmersive }: ViewProps) {
+export function ReadingView({ book, settings, ch, clearRef, followRef, ann, words, onEditNote, percent, immersive, onToggleImmersive, onPlayFrom }: ViewProps) {
   const pg = usePagination({
     chapter: ch.chapter,
     settings,
@@ -261,6 +261,10 @@ export function ReadingView({ book, settings, ch, clearRef, followRef, ann, word
                   sentenceMarks: { bookmarked: !!m?.bookmark, hasNote: !!m?.note },
                   onToggleBookmark: () => ann.toggleBookmark(sel.sid, sel.sentence, m?.bookmark),
                   onEditNote: () => onEditNote(sel.sid, sel.sentence, m?.note),
+                  onPlayFrom: () => {
+                    selection.clear();
+                    onPlayFrom(sel.sid);
+                  },
                 };
               })()
             : {})}

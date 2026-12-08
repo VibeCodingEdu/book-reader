@@ -112,6 +112,10 @@ export function Reader({ book, settings, onBack, onOpenSettings, onPatchSettings
         words={words}
         onEditNote={onEditNote}
         percent={percent}
+        onPlayFrom={(sid) => {
+          setTtsOpen(true);
+          if (settings.ttsVoice) void tts.playFrom(sid);
+        }}
         immersive={immersive}
         onToggleImmersive={toggleImmersive}
       />

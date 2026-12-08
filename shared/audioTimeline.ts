@@ -126,3 +126,17 @@ export function sentenceIndexAt(tl: Timeline, time: number): number {
   }
   return ans;
 }
+
+/** קופצים מעט לפני המילה הראשונה של משפט, כדי שלא תיחתך */
+export const SEEK_LEAD = 0.15;
+
+/** המשפט שמתנגן עכשיו, כולל הרגע שלפני תחילתו (אחרי קפיצה); 0 לפני המשפט הראשון */
+export function currentSentence(tl: Timeline, time: number): number {
+  return Math.max(0, sentenceIndexAt(tl, time + SEEK_LEAD + 0.05));
+}
+
+/** "קודם": באמצע משפט חוזר לתחילתו; בתחילתו עובר למשפט שלפניו */
+export function previousSentence(tl: Timeline, time: number): number {
+  const i = currentSentence(tl, time);
+  return time - (tl.sentences[i]?.start ?? 0) > 1.5 ? i : Math.max(0, i - 1);
+}

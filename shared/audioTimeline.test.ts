@@ -1,3 +1,4 @@
+import { currentSentence, previousSentence, SEEK_LEAD } from './audioTimeline';
 import { describe, expect, it } from 'vitest';
 import { buildTimeline, marksFromTimepoints, mp3DurationSec, sentenceIndexAt, wordIndexAt, type SegmentMeta } from './audioTimeline';
 
@@ -70,5 +71,26 @@ describe('buildTimeline', () => {
     const t = buildTimeline([{ sids: ['c0.p0.s0'], marks: [], durationSec: 1, bytes: 0 }]);
     expect(t.sentences[0]).toMatchObject({ start: 0, end: 1 });
     expect(wordIndexAt(t, 0.5)).toBe(-1);
+  });
+});
+
+describe('מעבר בין משפטים', () => {
+  const tl = {
+    words: [],
+    sentences: [
+      { sid: 'a', start: 0, end: 3 },
+      { sid: 'b', start: 3, end: 8 },
+      { sid: 'c', start: 8, end: 10 },
+    ],
+    total: 10,
+  };
+  it('אחרי קפיצה (מעט לפני התחלה) המשפט הנוכחי הוא זה שקפצנו אליו', () => {
+    expect(currentSentence(tl, 8 - SEEK_LEAD)).toBe(2);
+    expect(currentSentence(tl, 0)).toBe(0);
+  });
+  it('קודם: באמצע משפט חוזר לתחילתו, ובתחילתו למשפט שלפניו', () => {
+    expect(previousSentence(tl, 6)).toBe(1);
+    expect(previousSentence(tl, 3.5)).toBe(0);
+    expect(previousSentence(tl, 0.2)).toBe(0);
   });
 });

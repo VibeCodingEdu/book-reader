@@ -47,6 +47,8 @@ interface Props {
   sentenceMarks?: { bookmarked: boolean; hasNote: boolean };
   onToggleBookmark?: () => void;
   onEditNote?: () => void;
+  /** הקראת הפרק החל מהמשפט של המילה */
+  onPlayFrom?: () => void;
   /** המילה השמורה שמכסה את המילה שנלחצה (אם יש) */
   savedWord?: SavedWord;
   /** שמירה / הסרה מהמילים שלי (מוצג רק אחרי שהתרגום הגיע) */
@@ -91,7 +93,7 @@ function Skeleton({ label }: { label: string }) {
   );
 }
 
-export function WordSheet({ sel, onClose, onTranslate, sentenceTr, onTranslateSentence, sentenceMarks, onToggleBookmark, onEditNote, savedWord, onToggleSave }: Props) {
+export function WordSheet({ sel, onClose, onTranslate, sentenceTr, onTranslateSentence, sentenceMarks, onToggleBookmark, onEditNote, onPlayFrom, savedWord, onToggleSave }: Props) {
   const { sheetRef, handleProps } = useSheetDrag(onClose);
   const heading =
     sel.kind === 'range' ? sel.text : sel.kind === 'word' && sel.state === 'done' ? sel.result.unit : sel.word;
@@ -179,6 +181,15 @@ export function WordSheet({ sel, onClose, onTranslate, sentenceTr, onTranslateSe
               {sentenceTr.text}
             </p>
           )}
+        </div>
+      )}
+
+      {sel.kind === 'word' && onPlayFrom && (
+        <div class="row sheet-ann">
+          <button class="secondary" onClick={onPlayFrom}>
+            <Icon name="headphones" size={18} />
+            הקראה מהמשפט הזה
+          </button>
         </div>
       )}
 

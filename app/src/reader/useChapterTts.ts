@@ -6,10 +6,19 @@
 // השמעה: אלמנט audio אחד. בכל פריים בודקים באיזו מילה אנחנו, ומסמנים אותה בטקסט (ישירות ב-DOM).
 
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import { buildTimeline, wordIndexAt, type SegmentMeta, type Timeline } from '../../../shared/audioTimeline';
+import {
+  buildTimeline,
+  currentSentence,
+  previousSentence,
+  SEEK_LEAD,
+  wordIndexAt,
+  type SegmentMeta,
+  type Timeline,
+} from '../../../shared/audioTimeline';
 import { parserVersionOf, type BookMeta } from '../../../shared/book';
 import { fetchTtsAudio, friendlyError, getTtsPlan, postTtsSegment, type TtsChapterRef } from '../api';
 import { idbGet, idbSet } from '../idb';
+import { stopSpeaking } from '../speech';
 
 export type TtsStatus = 'idle' | 'preparing' | 'ready' | 'error';
 export const TTS_RATES = [0.5, 0.75, 0.9, 1, 1.15, 1.25, 1.5, 2];
@@ -62,6 +71,15 @@ export function useChapterTts(o: Options) {
   const [playing, setPlaying] = useState(false);
   const [rate, setRateState] = useState(1);
   const [time, setTime] = useState({ now: 0, total: 0 });
+  const [loop, setLoopState] = useState(false);
+
+  /** המשפט שחוזרים עליו (אינדקס בציר הזמן), או null כשהלולאה כבויה */
+  const loopAt = useRef<number | null>(null);
+  /** אחרי קפיצה: לא לסמן את סוף המשפט הקודם בזמן ההקדמה הקצרה */
+  const floor = useRef(0);
+  const preparing = useRef(false);
+  /** משפט שהתבקש ("הקראה מכאן") בזמן שהפרק עוד בהכנה */
+  const wanted = useRef<string | null>(null);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const tlRef = useRef<Timeline | null>(null);
@@ -117,7 +135,7 @@ export function useChapterTts(o: Options) {
     const a = audioRef.current;
     const tl = tlRef.current;
     if (!a || !tl) return;
-    const wi = wordIndexAt(tl, a.currentTime);
+    const wi = wordIndexAt(tl, Math.max(a.currentTime, floor.current));
     if (wi !== lastWord.current) {
       lastWord.current = wi;
       markWord(wi);
@@ -127,13 +145,85 @@ export function useChapterTts(o: Options) {
     raf.current = requestAnimationFrame(tick);
   };
 
+  // ---------- קפיצה בין משפטים ולולאה ----------
+  const seek = (i: number) => {
+    const a = audioRef.current;
+    const tl = tlRef.current;
+    const s = tl?.sentences[i];
+    if (!a || !tl || !s) return;
+    if (loopAt.current !== null) loopAt.current = i;
+    floor.current = s.start;
+    a.currentTime = Math.max(0, s.start - SEEK_LEAD);
+    setTime((t) => ({ ...t, now: Math.floor(a.currentTime) }));
+    lastWord.current = wordIndexAt(tl, s.start);
+    markWord(lastWord.current);
+  };
+
+  /** רץ גם מ-timeupdate, שממשיך לפעול כשהמסך כבוי (בניגוד ל-requestAnimationFrame) */
+  const keepLoop = () => {
+    const a = audioRef.current;
+    const tl = tlRef.current;
+    const i = loopAt.current;
+    if (!a || !tl || i === null || a.paused) return;
+    const s = tl.sentences[i];
+    const end = Math.max(s.end, s.start + 0.3);
+    // קפיצה רחוקה מבחוץ (פס ההתקדמות במסך הנעילה) – עוברים לחזור על המשפט החדש
+    if (a.currentTime < s.start - 1 || a.currentTime > end + 1.5) loopAt.current = currentSentence(tl, a.currentTime);
+    else if (a.currentTime >= end) seek(i);
+  };
+
+  const prevSentence = () => {
+    const a = audioRef.current;
+    if (a && tlRef.current) seek(previousSentence(tlRef.current, a.currentTime));
+  };
+  const nextSentence = () => {
+    const a = audioRef.current;
+    const tl = tlRef.current;
+    if (a && tl) seek(Math.min(tl.sentences.length - 1, currentSentence(tl, a.currentTime) + 1));
+  };
+  const toggleLoop = () => {
+    const a = audioRef.current;
+    const tl = tlRef.current;
+    if (!a || !tl) return;
+    loopAt.current = loopAt.current === null ? currentSentence(tl, a.currentTime) : null;
+    setLoopState(loopAt.current !== null);
+  };
+
+  /** כפתורי מסך הנעילה / אוזניות */
+  const mediaControls = (on: boolean) => {
+    if (!('mediaSession' in navigator)) return;
+    const { book, chapterIdx } = opts.current;
+    if (on) {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: (chapterIdx !== null && book.chapterTitles[chapterIdx]) || book.title,
+        artist: book.title,
+        album: book.author,
+      });
+    }
+    const handlers: [MediaSessionAction, () => void][] = [
+      ['play', () => void audioRef.current?.play()],
+      ['pause', () => audioRef.current?.pause()],
+      ['previoustrack', prevSentence],
+      ['nexttrack', nextSentence],
+    ];
+    for (const [action, fn] of handlers) {
+      try {
+        navigator.mediaSession.setActionHandler(action, on ? fn : null);
+      } catch {
+        /* הדפדפן לא תומך בפעולה */
+      }
+    }
+  };
+
   // ---------- נגן ----------
   const getAudio = (): HTMLAudioElement => {
     if (audioRef.current) return audioRef.current;
     const a = new Audio();
     a.preload = 'auto';
+    a.addEventListener('timeupdate', keepLoop);
     a.addEventListener('play', () => {
       setPlaying(true);
+      if (loadedKey.current) mediaControls(true);
       cancelAnimationFrame(raf.current);
       raf.current = requestAnimationFrame(tick);
     });
@@ -144,6 +234,11 @@ export function useChapterTts(o: Options) {
     a.addEventListener('ended', () => {
       setPlaying(false);
       cancelAnimationFrame(raf.current);
+      if (loopAt.current !== null) {
+        seek(loopAt.current);
+        void a.play().catch(() => {});
+        return;
+      }
       if (loadedKey.current && opts.current.onChapterEnd()) autoNext.current = true;
     });
     audioRef.current = a;
@@ -161,9 +256,15 @@ export function useChapterTts(o: Options) {
     }
     if (urlRef.current) URL.revokeObjectURL(urlRef.current);
     urlRef.current = null;
+    if (loadedKey.current) mediaControls(false);
     loadedKey.current = null;
     tlRef.current = null;
     clearMarks();
+    loopAt.current = null;
+    floor.current = 0;
+    wanted.current = null;
+    preparing.current = false;
+    setLoopState(false);
     setPlaying(false);
     setStatus('idle');
     setProgress({ done: 0, total: 0 });
@@ -236,35 +337,51 @@ export function useChapterTts(o: Options) {
     }
   }, [o.book.id, o.chapterIdx, o.voice]);
 
-  /** הפעלה / השהיה. אם הפרק לא מוכן – מכינים ואז מתחילים (מהמשפט שבו הקורא נמצא) */
+  /** מתחיל לנגן ממשפט מסוים; אם הפרק לא מוכן – מכינים קודם. sid=null: מהמשפט שבו הקורא נמצא */
+  const start = useCallback(
+    async (sid: string | null) => {
+      const a = getAudio();
+      stopSpeaking();
+      wanted.current = sid;
+      const go = async () => {
+        const tl = tlRef.current!;
+        const target = wanted.current ?? (fromStart.current ? null : opts.current.startSid);
+        wanted.current = null;
+        fromStart.current = false;
+        seek(Math.max(0, tl.sentences.findIndex((s) => s.sid === target)));
+        try {
+          await a.play();
+        } catch {
+          setError('הדפדפן חסם את ההשמעה. לחצו שוב על ▶.');
+        }
+      };
+      if (loadedKey.current && tlRef.current) return go();
+      if (preparing.current) return;
+      // משחררים את הנגן בתוך הלחיצה, לפני ההמתנה להכנה
+      if (!a.src) {
+        a.src = silentWavUrl();
+        void a.play().catch(() => {});
+      }
+      preparing.current = true;
+      const my = gen.current + 1;
+      const ok = await prepare();
+      // הוחלף באמצע (פרק או קול אחר)
+      if (gen.current > my) return;
+      preparing.current = false;
+      if (ok) await go();
+    },
+    [prepare],
+  );
+
+  /** הפעלה / השהיה */
   const toggle = useCallback(async () => {
     const a = getAudio();
-    if (!a.paused) {
-      a.pause();
-      return;
-    }
-    if (loadedKey.current && tlRef.current) {
+    if (!a.paused) a.pause();
+    else if (loadedKey.current && tlRef.current) {
+      stopSpeaking();
       void a.play();
-      return;
-    }
-    // משחררים את הנגן בתוך הלחיצה, לפני ההמתנה להכנה
-    if (!a.src) {
-      a.src = silentWavUrl();
-      void a.play().catch(() => {});
-    }
-    const ok = await prepare();
-    if (!ok) return;
-    const tl = tlRef.current!;
-    const sid = fromStart.current ? null : opts.current.startSid;
-    fromStart.current = false;
-    const sentence = sid ? tl.sentences.find((s) => s.sid === sid) : null;
-    a.currentTime = sentence ? Math.max(0, sentence.start - 0.15) : 0;
-    try {
-      await a.play();
-    } catch {
-      setError('הדפדפן חסם את ההשמעה. לחצו שוב על ▶.');
-    }
-  }, [prepare]);
+    } else await start(null);
+  }, [start]);
 
   const setRate = (r: number) => {
     rateRef.current = r;
@@ -290,7 +407,11 @@ export function useChapterTts(o: Options) {
     [],
   );
 
-  return { status, progress, error, playing, rate, setRate, time, toggle, ready: status === 'ready', hasVoice: !!o.voice };
+  return {
+    status, progress, error, playing, rate, setRate, time, toggle,
+    playFrom: start, prevSentence, nextSentence, loop, toggleLoop,
+    ready: status === 'ready', hasVoice: !!o.voice,
+  };
 }
 
 export type ChapterTts = ReturnType<typeof useChapterTts>;

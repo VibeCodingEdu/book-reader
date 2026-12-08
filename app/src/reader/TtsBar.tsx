@@ -1,4 +1,4 @@
-// סרגל ההקראה (Google TTS): הפעלה / השהיה, מצב ההכנה, זמן ומהירות.
+// סרגל ההקראה (Google TTS): הפעלה / השהיה, משפט קודם / הבא, לולאה, מצב ההכנה, זמן ומהירות.
 // נשאר מחובר גם כשהוא מוסתר, כדי שההקראה תמשיך.
 
 import { Icon } from '../Icon';
@@ -19,14 +19,26 @@ export function TtsBar({ tts, open, onOpenSettings }: { tts: ChapterTts; open: b
         </div>
       ) : (
         <>
-          <button
-            class="tts-play"
-            onClick={() => void tts.toggle()}
-            disabled={status === 'preparing'}
-            aria-label={playing ? 'השהיה' : 'הקראת הפרק'}
-          >
-            <Icon name={playing ? 'pause' : 'play'} size={26} />
-          </button>
+          <div class="tts-controls" dir="ltr">
+            {status === 'ready' && (
+              <button class="icon-btn" onClick={tts.prevSentence} aria-label="המשפט הקודם">
+                <Icon name="skipBack" />
+              </button>
+            )}
+            <button
+              class="tts-play"
+              onClick={() => void tts.toggle()}
+              disabled={status === 'preparing'}
+              aria-label={playing ? 'השהיה' : 'הקראת הפרק'}
+            >
+              <Icon name={playing ? 'pause' : 'play'} size={26} />
+            </button>
+            {status === 'ready' && (
+              <button class="icon-btn" onClick={tts.nextSentence} aria-label="המשפט הבא">
+                <Icon name="skipForward" />
+              </button>
+            )}
+          </div>
           <div class="tts-status" aria-live="polite">
             {status === 'preparing' && (
               <>
@@ -45,6 +57,11 @@ export function TtsBar({ tts, open, onOpenSettings }: { tts: ChapterTts; open: b
             )}
             {status === 'ready' && tts.error && <span class="msg bad">{tts.error}</span>}
           </div>
+          {status === 'ready' && (
+            <button class="icon-btn tts-loop" onClick={tts.toggleLoop} aria-pressed={tts.loop} aria-label="חזרה על המשפט">
+              <Icon name="repeat" />
+            </button>
+          )}
           <select class="tts-rate" aria-label="מהירות הקראה" value={tts.rate} onChange={(e) => tts.setRate(Number(e.currentTarget.value))}>
             {TTS_RATES.map((r) => (
               <option key={r} value={r}>

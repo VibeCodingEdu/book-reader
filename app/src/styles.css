@@ -886,6 +886,20 @@ button.danger { background: var(--bad); border-color: var(--bad); color: #fff; }
 .tts-progress { display: block; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .tts-progress > span { display: block; height: 100%; background: var(--hl); transition: width 200ms; }
 .tts-rate { min-height: 44px; }
+.tts-controls { display: flex; align-items: center; gap: 4px; }
+.icon-btn.tts-loop[aria-pressed='true'] { background: var(--accent); color: var(--accent-fg); }
+.tts-time { white-space: nowrap; }
+@media (max-width: 430px) {
+  .tts-bar { gap: 4px; padding: 8px 6px; }
+  .tts-controls { gap: 0; }
+  .tts-time { font-size: 0.75rem; }
+  .tts-rate { width: 62px; padding-inline: 4px; }
+}
+@media (max-width: 360px) {
+  .tts-bar .icon-btn { min-width: 40px; width: 40px; }
+  .tts-play { min-width: 46px; width: 46px; min-height: 46px; }
+  .tts-time { font-size: 0.7rem; }
+}
 .tts-msg { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .icon-btn.tts-on { color: var(--hl-text); }
 :root[data-theme='eink'] .tts-bar { background: #fff; border-bottom: 2px solid #000; }

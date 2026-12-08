@@ -21,7 +21,7 @@ import type { ViewProps } from './viewProps';
 const PARALLEL_NEXT: Record<ParallelMode, ParallelMode> = { off: 'show', show: 'hide', hide: 'off' };
 const PARALLEL_LABEL: Record<ParallelMode, string> = { off: 'כבוי', show: 'גלוי', hide: 'מוסתר' };
 
-export function StudyView({ book, settings, ch, clearRef, followRef, onPatchSettings, ann, words, onEditNote, percent }: ViewProps) {
+export function StudyView({ book, settings, ch, clearRef, followRef, onPatchSettings, ann, words, onEditNote, percent, onPlayFrom }: ViewProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const selection = useSelection({ book, chapter: ch.chapter, settings, rootRef: listRef, savedIndex: words.index });
   useSavedMarks(listRef, ch.chapter, words.index);
@@ -251,6 +251,10 @@ export function StudyView({ book, settings, ch, clearRef, followRef, onPatchSett
                           <button class="act" aria-pressed={speaking === sid} onClick={() => toggleSpeak(text, sid)}>
                             <Icon name={speaking === sid ? 'stop' : 'speak'} size={18} />
                             {speaking === sid ? 'עצירה' : 'השמעה'}
+                          </button>
+                          <button class="act" onClick={() => onPlayFrom(sid)}>
+                            <Icon name="headphones" size={18} />
+                            הקראה מכאן
                           </button>
                           <button
                             class="act"
