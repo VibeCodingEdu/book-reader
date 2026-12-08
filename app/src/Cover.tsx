@@ -1,5 +1,5 @@
 // כריכת ספר: התמונה מהשרת (נשמרת במכשיר ב-IndexedDB, כך שהיא מוצגת גם בלי רשת),
-// ואם אין – כריכה טיפוגרפית: שם הספר והמחבר על רקע בצבע קבוע שנגזר מהשם.
+// ואם אין – כריכה טיפוגרפית: שם הספר והמחבר עם מסגרת, בזוג צבעים קבוע שנגזר ממזהה הספר.
 
 import { useEffect, useState } from 'preact/hooks';
 import type { BookMeta } from '../../shared/book';
@@ -76,13 +76,25 @@ async function isGeneratedCover(blob: Blob): Promise<boolean> {
   }
 }
 
-/** צבעים עמוקים וחמים לכריכות טיפוגרפיות; הבחירה קבועה לכל שם ספר */
-const SHADES = ['#5b3a29', '#2f4a3a', '#2c3e57', '#6b2f2f', '#4a3b5c', '#3e4d36', '#7a4b1e', '#2e4b4f', '#563246'];
+/** זוגות מתואמים של רקע ומסגרת לכריכה הקלאסית */
+const PAIRS: [bg: string, frame: string][] = [
+  ['#4a3b5c', '#e9d9a8'], // סגול – זהב
+  ['#1f4a3a', '#eee3c4'], // ירוק בקבוק – שמנת
+  ['#6b2433', '#ecc9a4'], // בורדו – זהב ורדרד
+  ['#1c2b4a', '#c9d3e0'], // כחול לילה – כסף
+  ['#5a3522', '#e3a874'], // חום עור – נחושת
+  ['#1e4d57', '#e8c98a'], // טורקיז כהה – זהב חם
+  ['#38404a', '#e6dcc6'], // אפור צפחה – שנהב
+  ['#4c4a22', '#eadf9e'], // זית – קש
+  ['#7a3a1d', '#f3dcb5'], // טרקוטה כהה – חול
+  ['#4f2447', '#e7bfd0'], // שזיף – ורוד עתיק
+];
 
-export function shadeFor(title: string): string {
-  let h = 0;
-  for (let i = 0; i < title.length; i++) h = (h * 31 + title.charCodeAt(i)) >>> 0;
-  return SHADES[h % SHADES.length];
+/** "הגרלה" קבועה: אותו ספר מקבל תמיד אותו זוג, בכל המכשירים */
+export function pairFor(id: string): [string, string] {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619) >>> 0;
+  return PAIRS[(h >>> 7) % PAIRS.length];
 }
 
 export function Cover({ book, size = 'md' }: { book: Pick<BookMeta, 'id' | 'title' | 'author'>; size?: 'sm' | 'md' | 'lg' }) {
@@ -95,16 +107,20 @@ export function Cover({ book, size = 'md' }: { book: Pick<BookMeta, 'id' | 'titl
       </div>
     );
   }
+  const [bg, frame] = pairFor(book.id);
   return (
-    <div class={`cover ${size} typo ${url === undefined ? 'loading' : ''}`} style={{ '--cover-shade': shadeFor(book.title) }} aria-hidden="true">
+    <div
+      class={`cover ${size} typo ${url === undefined ? 'loading' : ''}`}
+      style={{ '--cover-shade': bg, '--cover-frame': frame }}
+      aria-hidden="true"
+    >
       <span class="cover-title en" lang="en">
         {book.title}
       </span>
-      {book.author && (
-        <span class="cover-author en" lang="en">
-          {book.author}
-        </span>
-      )}
+      <span class="cover-orn" />
+      <span class="cover-author en" lang="en">
+        {book.author}
+      </span>
     </div>
   );
 }

@@ -169,6 +169,8 @@ export function Library({ onOpen: openBook, onOpenSettings, onOpenCatalog, onOpe
   }, [books]);
   const shelf = sorted?.filter((b) => b.id !== current?.id) ?? null;
 
+  const toDelete = books?.find((b) => b.id === menuFor);
+
   const removeBook = async (b: BookMeta) => {
     setMenuFor(null);
     await deleteBook(b.id).catch(() => {});
@@ -351,22 +353,10 @@ export function Library({ onOpen: openBook, onOpenSettings, onOpenCatalog, onOpe
 
       {current && (
         <p class="current-actions">
-          {menuFor === current.id ? (
-            <span class="shelf-menu inline" role="group" aria-label={`מחיקת ${current.title}`}>
-              <span class="small">למחוק את "{current.title}"?</span>
-              <button class="danger" onClick={() => removeBook(current)}>
-                מחיקה
-              </button>
-              <button class="secondary" onClick={() => setMenuFor(null)}>
-                ביטול
-              </button>
-            </span>
-          ) : (
-            <button class="link-btn" onClick={() => setMenuFor(current.id)}>
-              <Icon name="trash" size={16} />
-              מחיקת הספר הנוכחי
-            </button>
-          )}
+          <button class="link-btn" onClick={() => setMenuFor(current.id)}>
+            <Icon name="trash" size={16} />
+            מחיקת הספר הנוכחי
+          </button>
         </p>
       )}
 
@@ -417,22 +407,11 @@ export function Library({ onOpen: openBook, onOpenSettings, onOpenCatalog, onOpe
                   <button
                     class="icon-btn shelf-more"
                     aria-label={`אפשרויות עבור ${b.title}`}
-                    aria-expanded={menuFor === b.id}
-                    onClick={() => setMenuFor(menuFor === b.id ? null : b.id)}
+                    aria-haspopup="dialog"
+                    onClick={() => setMenuFor(b.id)}
                   >
                     <Icon name="more" size={18} />
                   </button>
-                  {menuFor === b.id && (
-                    <div class="shelf-menu" role="group" aria-label={`מחיקת ${b.title}`}>
-                      <span class="small">למחוק מהספרייה?</span>
-                      <button class="danger" onClick={() => removeBook(b)}>
-                        מחיקה
-                      </button>
-                      <button class="secondary" onClick={() => setMenuFor(null)}>
-                        ביטול
-                      </button>
-                    </div>
-                  )}
                 </li>
               );
             })}
@@ -448,6 +427,8 @@ export function Library({ onOpen: openBook, onOpenSettings, onOpenCatalog, onOpe
       )}
 
       {books?.length === 0 && addBlock}
+      {toDelete && <ConfirmDelete book={toDelete} onDelete={() => removeBook(toDelete)} onClose={() => setMenuFor(null)} />}
+
       {addOpen && books && books.length > 0 && (
         <div class="overlay" onClick={() => setAddOpen(false)}>
           <div ref={addDrag.sheetRef} class="sheet add-sheet" role="dialog" aria-label="הוספת ספר" onClick={(e) => e.stopPropagation()}>
@@ -464,5 +445,31 @@ export function Library({ onOpen: openBook, onOpenSettings, onOpenCatalog, onOpe
         </div>
       )}
     </main>
+  );
+}
+
+/** אישור מחיקה בגיליון תחתון – שם ארוך לא דוחס את הכפתורים */
+function ConfirmDelete({ book, onDelete, onClose }: { book: BookMeta; onDelete: () => void; onClose: () => void }) {
+  const drag = useSheetDrag(onClose);
+  return (
+    <div class="overlay" onClick={onClose}>
+      <div ref={drag.sheetRef} class="sheet" role="alertdialog" aria-label="מחיקה מהספרייה" onClick={(e) => e.stopPropagation()}>
+        <div class="sheet-grabber" aria-hidden="true" {...drag.handleProps} />
+        <p class="muted small" style={{ textAlign: 'center' }}>
+          למחוק מהספרייה?
+        </p>
+        <p class="confirm-title" dir="auto">
+          {book.title}
+        </p>
+        <div class="confirm-actions">
+          <button class="danger" onClick={onDelete}>
+            מחיקה
+          </button>
+          <button class="secondary" onClick={onClose}>
+            ביטול
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
