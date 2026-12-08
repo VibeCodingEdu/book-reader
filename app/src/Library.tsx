@@ -463,7 +463,7 @@ export function Library({ onOpen: openBook, onOpenSettings, onOpenCatalog, onOpe
                 onChange={(level) => setFilter({ ...filter, level })}
               />
               <FilterChips label="אורך" options={LENGTHS} value={filter.length} onChange={(length) => setFilter({ ...filter, length })} />
-              <FilterChips label="מצב קריאה" options={STATES} value={filter.state} onChange={(state) => setFilter({ ...filter, state })} />
+              <FilterChips label="התקדמות" options={STATES} value={filter.state} onChange={(state) => setFilter({ ...filter, state })} />
               {filtering && (
                 <button class="link-btn" onClick={() => setFilter(EMPTY_FILTER)}>
                   ניקוי הסינון
