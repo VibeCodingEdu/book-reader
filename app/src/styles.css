@@ -1086,3 +1086,14 @@ button.secondary.logout { width: 100%; margin: 10px 0 14px; color: var(--bad); b
 /* במדף: מקום לכפתור שלוש הנקודות מעל שם הספר */
 .shelf-item .cover.typo { padding-top: 38px; padding-bottom: 28px; }
 .shelf-item .cover-title { font-size: 0.8rem; }
+/* טלפון צר: לוגו קטן יותר, כדי שהשם לא ייחתך ליד כפתורי הכותרת */
+@media (max-width: 430px) {
+  .brand.md { gap: 6px; }
+  .brand.md .logo-mark { width: 30px; height: 30px; }
+  .brand.md .brand-name { font-size: 1.05rem; letter-spacing: 0.01em; }
+}
+/* צר מאוד: הסמל בלבד (השם נשאר לקוראי מסך) */
+@media (max-width: 360px) {
+  .brand.md .logo-mark { width: 40px; height: 40px; }
+  .brand.md .brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
