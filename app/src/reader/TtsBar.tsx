@@ -9,7 +9,8 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, 
 export function TtsBar({ tts, open, onOpenSettings }: { tts: ChapterTts; open: boolean; onOpenSettings: () => void }) {
   const { status, progress, playing, time } = tts;
   return (
-    <div class={`tts-bar ${open ? '' : 'hidden'}`} role="region" aria-label="הקראה">
+    <div class={`tts-bar ${open ? '' : 'hidden'}`} role="region" aria-label="הקראה של האפליקציה">
+      <p class="player-title">הקראה של האפליקציה, עם סימון מילים</p>
       {!tts.hasVoice ? (
         <div class="tts-msg">
           <span>עוד לא נבחר קול להקראה.</span>

@@ -902,6 +902,21 @@ button.danger { background: var(--bad); border-color: var(--bad); color: #fff; }
 }
 .tts-msg { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .icon-btn.tts-on { color: var(--hl-text); }
+/* כפתור עם כיתוב קטן מתחת לסמל (הקלטה / הקראה, כשלספר יש את שניהם) */
+.icon-btn.labeled { flex-direction: column; gap: 2px; padding: 2px 6px; border-radius: 12px; }
+.btn-label { font-size: 0.68rem; line-height: 1; font-weight: 550; white-space: nowrap; }
+/* כותרת בראש כל נגן: איזה שמע זה */
+.player-title { flex: 0 0 100%; margin: 0; font-size: 0.78rem; color: var(--muted); }
+.tts-bar { flex-wrap: wrap; row-gap: 4px; }
+:root[data-theme='eink'] .player-title { color: #000; }
+/* טלפון צר: הסרגל העליון של הספר צפוף יותר, כדי שכל הכפתורים ייכנסו (גם "Aa") */
+@media (max-width: 400px) {
+  .reader-bar { gap: 2px; padding: 4px; }
+  .reader-bar .icon-btn { min-width: 40px; padding: 0 4px; }
+  .reader-bar .icon-btn.labeled { padding: 2px; }
+  .reader-bar .toc-btn { padding: 6px 4px; }
+  .reader-bar .segmented.mode-switch button { padding: 4px 8px; }
+}
 :root[data-theme='eink'] .tts-bar { background: #fff; border-bottom: 2px solid #000; }
 :root[data-theme='eink'] .tts-progress > span { background: #000; transition: none; }
 /* סימון המילה המוקראת: רקע בטלפון, מסגרת ב-E-ink (בלי צבע) */

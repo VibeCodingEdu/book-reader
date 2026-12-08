@@ -18,6 +18,7 @@ import {
 import { parserVersionOf, type BookMeta } from '../../../shared/book';
 import { fetchTtsAudio, friendlyError, getTtsPlan, postTtsSegment, type TtsChapterRef } from '../api';
 import { idbGet, idbSet } from '../idb';
+import { announcePlay, onOtherPlay } from './audioBus';
 import { stopSpeaking } from '../speech';
 
 export type TtsStatus = 'idle' | 'preparing' | 'ready' | 'error';
@@ -223,6 +224,7 @@ export function useChapterTts(o: Options) {
     a.addEventListener('timeupdate', keepLoop);
     a.addEventListener('play', () => {
       setPlaying(true);
+      announcePlay('tts');
       if (loadedKey.current) mediaControls(true);
       cancelAnimationFrame(raf.current);
       raf.current = requestAnimationFrame(tick);
@@ -398,6 +400,17 @@ export function useChapterTts(o: Options) {
       void toggle();
     }
   }, [o.book.id, o.chapterIdx, o.voice]);
+
+  // ההקלטה מהמאגר התחילה – עוצרים ומשחררים את כפתורי מסך הנעילה, כדי שישלטו בהקלטה.
+  // (ב-play הבא של ההקראה הכפתורים חוזרים.)
+  useEffect(
+    () =>
+      onOtherPlay('tts', () => {
+        audioRef.current?.pause();
+        if (loadedKey.current) mediaControls(false);
+      }),
+    [],
+  );
 
   useEffect(
     () => () => {

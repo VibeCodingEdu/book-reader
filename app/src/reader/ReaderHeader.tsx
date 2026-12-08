@@ -1,5 +1,5 @@
 // סרגל עליון של מסך הספר – משותף למצב קריאה ולמצב לימוד:
-// חזרה לספרייה, מעבר לפרק, מעבר קריאה/לימוד, נגן ההקראה (MP3) והגדרות תצוגה.
+// חזרה לספרייה, מעבר לפרק, מעבר קריאה/לימוד, ההקלטה מהמאגר (MP3), ההקראה של האפליקציה והגדרות תצוגה.
 
 import { useState } from 'preact/hooks';
 import type { BookMeta } from '../../../shared/book';
@@ -47,8 +47,8 @@ export function ReaderHeader({ book, chapterIdx, viewMode, onToggleMode, onBack,
         </div>
         {book.audioUrl && (
           <button
-            class="icon-btn"
-            aria-label="הקראה אנושית (MP3 מהאתר)"
+            class="icon-btn labeled"
+            aria-label="הקלטה מהמאגר"
             aria-pressed={audioOpen}
             onClick={() => {
               setAudioMounted(true);
@@ -56,10 +56,18 @@ export function ReaderHeader({ book, chapterIdx, viewMode, onToggleMode, onBack,
             }}
           >
             <Icon name="speak" />
+            <span class="btn-label" aria-hidden="true">הקלטה</span>
           </button>
         )}
-        <button class={`icon-btn ${ttsPlaying ? 'tts-on' : ''}`} aria-label="הקראה" aria-pressed={ttsOpen} onClick={onToggleTts}>
+        <button
+          class={`icon-btn ${book.audioUrl ? 'labeled' : ''} ${ttsPlaying ? 'tts-on' : ''}`}
+          aria-label="הקראה של האפליקציה"
+          aria-pressed={ttsOpen}
+          onClick={onToggleTts}
+        >
           <Icon name="headphones" />
+          {/* הכיתוב מופיע רק כשיש גם הקלטה, כדי להבדיל בין שני הכפתורים */}
+          {book.audioUrl && <span class="btn-label" aria-hidden="true">הקראה</span>}
         </button>
         <button class="icon-btn" onClick={onOpenSettings} aria-label="הגדרות תצוגה">
           <Icon name="type" />
