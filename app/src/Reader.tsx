@@ -17,6 +17,7 @@ import { useBookChapter } from './reader/useBookChapter';
 import { TtsBar } from './reader/TtsBar';
 import { useChapterTts } from './reader/useChapterTts';
 import { useWords } from './useWords';
+import { addSegment, loadPace, savePace, wordsBefore, type Sample } from './pace';
 
 interface Props {
   book: BookMeta;
@@ -81,6 +82,27 @@ export function Reader({ book, settings, onBack, onOpenSettings, onPatchSettings
       /* ignore */
     }
   }, [percent, book.id]);
+
+  // מדידת קצב קריאה: רק במצב קריאה, בלי הקראה פעילה, וכשהדף גלוי.
+  // כל שינוי מיקום (דפדוף) הוא דגימה; addSegment מסנן הפסקות וקפיצות.
+  const paceRef = useRef<Sample | null>(null);
+  useEffect(() => {
+    const at = ch.chapter && ch.chapterIdx !== null ? wordsBefore(book.chapterWords, ch.chapterIdx, fraction) : null;
+    if (at === null || study || tts.playing || document.hidden) {
+      paceRef.current = null;
+      return;
+    }
+    const next = { t: Date.now(), words: at };
+    if (paceRef.current) savePace(addSegment(loadPace(), paceRef.current, next));
+    paceRef.current = next;
+  }, [fraction, ch.chapterIdx, ch.chapter]);
+  useEffect(() => {
+    const reset = () => {
+      paceRef.current = null;
+    };
+    document.addEventListener('visibilitychange', reset);
+    return () => document.removeEventListener('visibilitychange', reset);
+  }, []);
 
   const onEditNote = (sid: string, sentence: string, existing?: Annotation) => setEditing({ sid, sentence, existing });
 

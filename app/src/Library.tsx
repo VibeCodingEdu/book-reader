@@ -9,6 +9,8 @@ import { Icon } from './Icon';
 import { PracticeBanner } from './practice/PracticeBanner';
 import { Brand } from './Logo';
 import { useSheetDrag } from './useSheetDrag';
+import { currentWpm, timeLeftLabel } from './pace';
+import { DONE_PERCENT } from './shelfFilter';
 import { loadLocalPosition } from './position';
 import { ACCEPT, uploadFile } from './upload';
 
@@ -170,6 +172,14 @@ export function Library({ onOpen: openBook, onOpenSettings, onOpenCatalog, onOpe
   };
 
   const have = new Set(books?.map((b) => b.id));
+  // קצב הקריאה שלי (או ברירת מחדל עד שיש מדידות) – נקרא מחדש בכל טעינת ספרייה
+  const pace = useMemo(currentWpm, [books]);
+  const timeNote = (b: BookMeta, pct: number | null) =>
+    pct && pct >= DONE_PERCENT
+      ? 'נקרא'
+      : pct
+        ? `${pct}% · עוד ${timeLeftLabel(b.wordCount, pct, pace.wpm)}`
+        : `${timeLeftLabel(b.wordCount, null, pace.wpm)} קריאה`;
 
   const sorted = useMemo(
     () =>
@@ -385,7 +395,11 @@ export function Library({ onOpen: openBook, onOpenSettings, onOpenCatalog, onOpe
                 <span class="pbar">
                   <span style={{ width: `${readPercent(current.id) ?? 0}%` }} />
                 </span>
-                <span class="muted small">{readPercent(current.id) ?? 0}% · {chapterNote(current)}</span>
+                <span class="muted small">
+                  {readPercent(current.id) ?? 0}% · {chapterNote(current)}
+                  {(readPercent(current.id) ?? 0) < DONE_PERCENT &&
+                    ` · נשארו ${timeLeftLabel(current.wordCount, readPercent(current.id), pace.wpm)}`}
+                </span>
               </span>
               <span class="btn continue-cta">המשך קריאה</span>
             </span>
@@ -469,7 +483,9 @@ export function Library({ onOpen: openBook, onOpenSettings, onOpenCatalog, onOpe
                     <span class="shelf-title en" lang="en">
                       {b.title}
                     </span>
-                    <span class="shelf-meta">{pct ? `${pct}% נקרא` : `${Math.max(1, Math.round(b.wordCount / 1000))} אלף מילים`}</span>
+                    <span class="shelf-meta" title={`${Math.max(1, Math.round(b.wordCount / 1000))} אלף מילים`}>
+                      {timeNote(b, pct)}
+                    </span>
                     {b.lang && b.lang !== 'en' && (
                       <span class="lang-badge" title="הטקסט לא באנגלית">
                         {langName(b.lang)} · לא באנגלית
