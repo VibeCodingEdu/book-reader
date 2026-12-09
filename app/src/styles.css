@@ -375,6 +375,10 @@ select { min-height: var(--tap); padding: 6px 12px; }
 .btn.disabled { opacity: 0.6; pointer-events: none; }
 :root[data-theme='eink'] .btn.disabled { opacity: 1; border-style: dashed; }
 .add-row { display: grid; gap: 8px; margin: 0 0 16px; }
+.catalog-search { width: 100%; margin: 0 0 12px; }
+.add-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 12px; }
+.add-actions .btn, .add-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding-inline: 8px; font-size: 0.9rem; text-align: center; }
+@media (max-width: 420px) { .add-actions { grid-template-columns: 1fr; } }
 .sort-row { margin-bottom: 8px; }
 .level.inline { display: inline-block; min-width: 0; margin-inline-end: 8px; vertical-align: middle; }
 .book-title .level.inline { font-size: 0.75rem; }

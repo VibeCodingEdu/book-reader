@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { parseSentenceId, type BookMeta } from '../../shared/book';
-import { deleteBook, friendlyError, getBook, importBook, listBooks, searchGutenberg, type SearchResult } from './api';
+import { deleteBook, friendlyError, getBook, listBooks } from './api';
 import { isVocabProfile } from '../../shared/cefr';
 import { bookLevel, FILTER_LEVELS } from './levels';
 import { learnedForms, unknownOf } from './difficulty';
@@ -80,17 +80,6 @@ function chapterNote(b: BookMeta): string {
   return ch === undefined ? `${b.chapterCount} פרקים` : `פרק ${ch + 1} מתוך ${b.chapterCount}`;
 }
 
-// ספרים קלים יחסית ברשות הציבור, לפי רמה (הערכה גסה; אלה גרסאות מקוריות, לא מפושטות).
-const SUGGESTIONS = [
-  { id: 14838, title: 'The Tale of Peter Rabbit', author: 'Beatrix Potter', level: 'A2', note: 'קצר מאוד' },
-  { id: 11757, title: 'The Velveteen Rabbit', author: 'Margery Williams', level: 'A2–B1', note: 'סיפור קצר' },
-  { id: 11339, title: 'Aesop’s Fables', author: 'Aesop', level: 'A2–B1', note: 'משלים קצרים' },
-  { id: 7256, title: 'The Gift of the Magi', author: 'O. Henry', level: 'B1', note: 'סיפור קצר' },
-  { id: 55, title: 'The Wonderful Wizard of Oz', author: 'L. Frank Baum', level: 'B1', note: 'ספר מלא' },
-  { id: 500, title: 'The Adventures of Pinocchio', author: 'Carlo Collodi', level: 'B1', note: 'ספר מלא' },
-  { id: 501, title: 'The Story of Doctor Dolittle', author: 'Hugh Lofting', level: 'B1', note: 'ספר מלא' },
-];
-
 interface Props {
   onOpen: (b: BookMeta) => void;
   onOpenSettings: () => void;
@@ -128,11 +117,6 @@ export function Library({ onOpen: openBook, onOpenSettings, onOpenCatalog, onOpe
     }
   };
   const [error, setError] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
-  const [results, setResults] = useState<SearchResult[] | null>(null);
-  const [searching, setSearching] = useState(false);
-  const [importing, setImporting] = useState<number | null>(null);
-  const [byNumber, setByNumber] = useState('');
   // אזור ההוספה מקופל כשיש ספרים; תפריט מחיקה פתוח לספר אחד
   const [addOpen, setAddOpen] = useState(false);
   const [menuFor, setMenuFor] = useState<string | null>(null);
@@ -175,37 +159,6 @@ export function Library({ onOpen: openBook, onOpenSettings, onOpenCatalog, onOpe
       .catch(() => {});
   }, []);
   const unknown = (b: BookMeta) => unknownOf(b, knownLevel, learned);
-
-  const doImport = async (id: number, hint?: { title: string; author: string }) => {
-    setImporting(id);
-    setError(null);
-    try {
-      const book = await importBook(id, hint);
-      await refresh();
-      setResults(null);
-      setQuery('');
-      setByNumber('');
-      onOpen(book);
-    } catch (e) {
-      setError(friendlyError(e, 'הייבוא נכשל'));
-    } finally {
-      setImporting(null);
-    }
-  };
-
-  const doSearch = async (e: Event) => {
-    e.preventDefault();
-    if (!query.trim()) return;
-    setSearching(true);
-    setError(null);
-    try {
-      setResults(await searchGutenberg(query.trim()));
-    } catch (err) {
-      setError(friendlyError(err, 'החיפוש נכשל'));
-    } finally {
-      setSearching(false);
-    }
-  };
 
   const have = new Set(books?.map((b) => b.id));
   // קצב הקריאה שלי (או ברירת מחדל עד שיש מדידות) – נקרא מחדש בכל טעינת ספרייה
@@ -271,7 +224,7 @@ export function Library({ onOpen: openBook, onOpenSettings, onOpenCatalog, onOpe
       <div class="add-row">
         <button class="secondary" onClick={() => onOpenCatalog(have)}>
           <Icon name="books" size={18} />
-          קטלוגים: ספרים לפי רמה
+          הוספת ספר: קטלוגים, קישור וחיפוש
         </button>
         <label class={`btn secondary ${uploading ? 'disabled' : ''}`}>
           <Icon name="upload" size={18} />
@@ -290,101 +243,6 @@ export function Library({ onOpen: openBook, onOpenSettings, onOpenCatalog, onOpe
         </label>
       </div>
 
-      <section class="card" aria-labelledby="h-add">
-        <h2 id="h-add">הוספת ספר מ-Project Gutenberg</h2>
-
-        {SUGGESTIONS.some((s) => !have.has(`gutenberg-${s.id}`)) && (
-          <>
-            <h3 class="sub-h">מומלצים לרמה בינונית</h3>
-            <ul class="suggestions">
-              {SUGGESTIONS.filter((s) => !have.has(`gutenberg-${s.id}`)).map((s) => (
-                <li key={s.id}>
-                  <button
-                    class="suggestion"
-                    disabled={importing !== null}
-                    onClick={() => doImport(s.id, { title: s.title, author: s.author })}
-                  >
-                    <span class="level">{s.level}</span>
-                    <span class="grow">
-                      <span class="en sug-title" lang="en">
-                        {s.title}
-                      </span>
-                      <span class="muted small">
-                        {importing === s.id ? <span class="busy">מייבא… זה לוקח כחצי דקה</span> : `${s.author} · ${s.note}`}
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <h3 class="sub-h">חיפוש ב-Gutenberg</h3>
-          </>
-        )}
-
-        <form class="row" onSubmit={doSearch}>
-          <input
-            type="search"
-            class="grow en-input"
-            dir="auto"
-            placeholder="שם ספר או סופר באנגלית"
-            value={query}
-            onInput={(e) => setQuery(e.currentTarget.value)}
-          />
-          <button type="submit" disabled={searching || !query.trim()}>
-            {searching ? <span class="busy">מחפש…</span> : 'חיפוש'}
-          </button>
-        </form>
-
-        {results && results.length === 0 && <p class="muted">לא נמצאו ספרים.</p>}
-        {results && results.length > 0 && (
-          <ul class="results">
-            {results.map((r) => (
-              <li key={r.gutenbergId}>
-                <div class="grow">
-                  <div class="en" lang="en">
-                    {r.title}
-                  </div>
-                  <div class="muted en" lang="en">
-                    {r.author}
-                  </div>
-                </div>
-                <button
-                  class="secondary"
-                  disabled={importing !== null || have.has(`gutenberg-${r.gutenbergId}`)}
-                  onClick={() => doImport(r.gutenbergId, { title: r.title, author: r.author })}
-                >
-                  {have.has(`gutenberg-${r.gutenbergId}`) ? 'קיים' : importing === r.gutenbergId ? <span class="busy">מייבא…</span> : 'ייבוא'}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        <details class="by-number">
-          <summary>ייבוא לפי מספר ספר ב-Gutenberg</summary>
-          <form
-            class="row"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const n = parseInt(byNumber, 10);
-              if (n > 0) doImport(n);
-            }}
-          >
-            <input
-              type="text"
-              inputMode="numeric"
-              class="grow"
-              placeholder="למשל 1513"
-              value={byNumber}
-              onInput={(e) => setByNumber(e.currentTarget.value.replace(/\D/g, ''))}
-            />
-            <button type="submit" disabled={importing !== null || !byNumber}>
-              {importing !== null ? <span class="busy">מייבא…</span> : 'ייבוא'}
-            </button>
-          </form>
-          <p class="muted small">המספר מופיע בכתובת הספר באתר: gutenberg.org/ebooks/1513</p>
-        </details>
-      </section>
     </>
   );
 
@@ -560,7 +418,7 @@ export function Library({ onOpen: openBook, onOpenSettings, onOpenCatalog, onOpe
       {books?.length === 0 && (
         <section class="empty">
           <h2>הספרייה שלך מחכה לספר הראשון</h2>
-          <p class="muted">אפשר לבחור ספר לפי רמה מהקטלוגים, לייבא מ-Gutenberg, או להעלות קובץ EPUB, PDF או TXT.</p>
+          <p class="muted">אפשר לבחור ספר מהקטלוגים (כולל Gutenberg ו-Standard Ebooks), להדביק קישור, או להעלות קובץ EPUB, PDF או TXT.</p>
         </section>
       )}
 

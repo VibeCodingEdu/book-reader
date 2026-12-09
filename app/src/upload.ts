@@ -6,7 +6,7 @@ import { directDownloadUrl, driveFileId, fileKind, gutenbergIdFromUrl, urlHash }
 import { fetchExternal, importBook, uploadBook } from './api';
 import { importFile, type ImportedFile } from './importers';
 
-export type BuiltinSource = 'english-e-reader' | 'learnenglishteam';
+export type BuiltinSource = 'english-e-reader' | 'gutenberg' | 'standard-ebooks';
 
 export interface CatalogLink {
   /** קטלוג מובנה, 'link' (קישור שהודבק) או 'repo-<מזהה>' (מאגר שהמשתמש הוסיף) */
@@ -19,7 +19,7 @@ export interface CatalogLink {
   audioUrl?: string;
 }
 
-function slug(s: string): string {
+export function slug(s: string): string {
   return s
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
@@ -90,9 +90,21 @@ export const ACCEPT = '.epub,.pdf,.txt,application/epub+zip,application/pdf,text
 
 const EER_DL = (slug: string, format: 'epub' | 'mp3') => `https://english-e-reader.net/download?link=${slug}&format=${format}`;
 
+/** מזהה הספר בספרייה, כפי שהוא נשמר אחרי הייבוא מקטלוג */
+export function libraryIdFor(source: string, id: string): string {
+  return source === 'gutenberg' ? `gutenberg-${id}` : `${source}-${slug(id)}`;
+}
+
+/** יש דרך לייבא את הספר בלחיצה אחת (קובץ ישיר, או ספר Gutenberg שהשרת מוריד) */
+export function canImport(source: string, id: string, url: string): boolean {
+  return source === 'gutenberg' || directFileUrl(source, id, url) !== null;
+}
+
 /** כתובת הקובץ להורדה ישירה מקטלוג, או null אם אין קישור ישיר (רק דף) */
 export function directFileUrl(source: string, id: string, url: string): { url: string; name: string } | null {
   if (source === 'english-e-reader') return { url: EER_DL(id, 'epub'), name: `${id}.epub` };
+  // Standard Ebooks: מזהה = נתיב הספר עם _ במקום / ; שם הקובץ באתר הוא אותו מזהה. השרת עוקב אחרי דף "ההורדה התחילה".
+  if (source === 'standard-ebooks') return { url: `https://standardebooks.org/ebooks/${id.replace(/_/g, '/')}/downloads/${id}.epub`, name: `${id}.epub` };
   if (/\.pdf$/i.test(url) || url.includes('drive.google.com/uc')) return { url, name: `${id}.pdf` };
   return null;
 }
@@ -103,6 +115,10 @@ export function audioUrlFor(source: string, id: string): string | undefined {
 
 /** ייבוא בלחיצה אחת: השרת מוריד את הקובץ מהאתר, והאפליקציה מפענחת ושומרת */
 export async function importFromCatalog(from: CatalogLink, onStage?: (s: string) => void): Promise<BookMeta> {
+  if (from.source === 'gutenberg') {
+    onStage?.('מייבא מ-Gutenberg… זה לוקח כחצי דקה');
+    return importBook(Number(from.id), { title: from.title, author: from.author });
+  }
   const direct = directFileUrl(from.source, from.id, from.url);
   if (!direct) throw new Error('לספר הזה אין קישור הורדה ישיר. השתמשו ב"פתיחה באתר".');
   onStage?.('מוריד מהאתר…');

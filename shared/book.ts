@@ -11,7 +11,7 @@ export interface BookMeta {
   lang: string; // "en"
   title: string;
   author: string;
-  source: string; // "gutenberg" | "upload" | "english-e-reader" | "learnenglishteam"
+  source: string; // "gutenberg" | "upload" | "english-e-reader" | "standard-ebooks" | "link" | "repo-<id>" (וגם "learnenglishteam" בספרים ישנים)
   /** רמת CEFR (מהקטלוג, או הערכה) */
   level?: string;
   /** דף הספר במקור, אם יש */

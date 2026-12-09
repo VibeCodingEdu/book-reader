@@ -1,8 +1,9 @@
 import type { BookMeta, Chapter } from '../../shared/book';
 
+// learnenglishteam: ספרים שיובאו לפני שהקטלוג הוסר – נשארים תקינים
 // link = קישור שהודבק; repo-<מזהה> = ספר ממאגר שהמשתמש הוסיף
-const ID = /^(upload|link|english-e-reader|learnenglishteam|repo-[a-z0-9]{4,20})-[a-z0-9-]{1,100}$/;
-const SOURCES = ['upload', 'link', 'english-e-reader', 'learnenglishteam'];
+const ID = /^(upload|link|english-e-reader|learnenglishteam|standard-ebooks|repo-[a-z0-9]{4,20})-[a-z0-9-]{1,100}$/;
+const SOURCES = ['upload', 'link', 'english-e-reader', 'learnenglishteam', 'standard-ebooks'];
 const isSource = (s: unknown) => typeof s === 'string' && (SOURCES.includes(s) || /^repo-[a-z0-9]{4,20}$/.test(s));
 const MAX_CHAPTERS = 600;
 const MAX_CHAPTER_BYTES = 1_500_000; // שורה ב-D1 מוגבלת ל-2MB

@@ -13,6 +13,8 @@ describe('validateUpload', () => {
   it('מזהה לא תקין נדחה', () => expect(validateUpload({ ...meta, id: '../x' }, chapters)).not.toBeNull());
   it('מקור לא מוכר נדחה (גם לא gutenberg – אותו מייבא רק השרת)', () =>
     expect(validateUpload({ ...meta, source: 'gutenberg' }, chapters)).not.toBeNull());
+  it('ספר מ-Standard Ebooks עובר', () =>
+    expect(validateUpload({ ...meta, id: 'standard-ebooks-a-a-milne-when-we-were-very-young', source: 'standard-ebooks' }, chapters)).toBeNull());
   it('ספר ריק נדחה', () => expect(validateUpload(meta, [])).not.toBeNull());
   it('פסקה במבנה שגוי נדחית', () =>
     expect(validateUpload(meta, [{ title: '1', paragraphs: [['ok', 5 as unknown as string]] }])).not.toBeNull());

@@ -25,7 +25,7 @@ import { validateUpload } from './upload';
 import { billedChars, buildSsml, checkTimepoints } from '../../shared/tts';
 import { DEFAULT_TTS_MONTHLY_CHARS, GOOGLE_TTS, isAllowedVoice, listVoices, synthesize, toBase64 } from './tts';
 import { cachedSegments, chapterPrefix, ensureSegment, planSegments, QuotaError, SegmentTooLong, segmentBase } from './ttsAudio';
-import { fetchExternal, limitStream, readTextLimited } from './external';
+import { fetchExternal, fetchExternalFollowingGate, limitStream, readTextLimited } from './external';
 import { driveFolderId, fileNameFromDisposition } from '../../shared/links';
 import { looksLikeOpds, parseDriveFolder, parseLinkPage, parseOpds, validateRepo, type Repo } from '../../shared/repos';
 import { passphraseMatches, signToken, verifyToken, type TokenPayload } from './auth';
@@ -178,7 +178,7 @@ app.get('/api/books/:id/cover', async (c) => {
 app.get('/api/external', async (c) => {
   const url = c.req.query('url') ?? '';
   try {
-    const { res, finalUrl } = await fetchExternal(url);
+    const { res, finalUrl } = await fetchExternalFollowingGate(url);
     return new Response(res.body ? limitStream(res.body) : null, {
       headers: {
         'Content-Type': res.headers.get('content-type') ?? 'application/octet-stream',
