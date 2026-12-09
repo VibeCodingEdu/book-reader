@@ -2,7 +2,7 @@
 
 import { normalizeMeta, PARSER_VERSION, type BookMeta, type ParsedBook } from '../../shared/book';
 import { detectLang } from '../../shared/lang';
-import { directDownloadUrl, driveFileId, fileKind, gutenbergIdFromUrl, urlHash } from '../../shared/links';
+import { directDownloadUrl, driveFileId, fileKind, gutenbergIdFromUrl, standardEbooksTokenUrl, urlHash } from '../../shared/links';
 import { fetchExternal, importBook, uploadBook } from './api';
 import { importFile, type ImportedFile } from './importers';
 
@@ -122,9 +122,29 @@ export async function importFromCatalog(from: CatalogLink, onStage?: (s: string)
   const direct = directFileUrl(from.source, from.id, from.url);
   if (!direct) throw new Error('לספר הזה אין קישור הורדה ישיר. השתמשו ב"פתיחה באתר".');
   onStage?.('מוריד מהאתר…');
+  // Standard Ebooks חוסם את השרת (403 מכתובות Cloudflare) – קודם מנסים מהדפדפן עצמו, ורק אחר כך דרך השרת
+  const viaBrowser = from.source === 'standard-ebooks' ? await downloadFromBrowser(direct.url).catch(() => null) : null;
+  if (viaBrowser) return uploadFile(new File([viaBrowser], direct.name), from, onStage);
   const ext = await fetchExternal(direct.url);
   if (ext.contentType.includes('text/html')) throw new Error('האתר החזיר דף אינטרנט במקום קובץ. נסו "פתיחה באתר".');
   return uploadFile(new File([ext.bytes], direct.name), from, onStage);
+}
+
+/** Standard Ebooks: בקשה ראשונה מחזירה דף "ההורדה התחילה" עם הפניה לקובץ (טוקן חד-פעמי); הדפדפן עוקב אחריה כמו בלחיצה רגילה. null = לא הצליח */
+async function downloadFromBrowser(url: string): Promise<ArrayBuffer | null> {
+  const first = await fetch(url, { credentials: 'omit' });
+  if (!first.ok) return null;
+  if (!/html/i.test(first.headers.get('content-type') ?? '')) return validEpub(await first.arrayBuffer());
+  const next = standardEbooksTokenUrl(await first.text(), url);
+  if (!next) return null;
+  const second = await fetch(next, { credentials: 'omit' });
+  return second.ok ? validEpub(await second.arrayBuffer()) : null;
+}
+
+/** קובץ EPUB הוא ZIP: מתחיל ב-PK */
+function validEpub(buf: ArrayBuffer): ArrayBuffer | null {
+  const h = new Uint8Array(buf.slice(0, 2));
+  return h[0] === 0x50 && h[1] === 0x4b ? buf : null;
 }
 
 const EXT = { epub: 'epub', pdf: 'pdf', txt: 'txt' } as const;

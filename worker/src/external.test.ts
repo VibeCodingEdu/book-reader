@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { fetchExternal, fetchExternalFollowingGate, limitStream, standardEbooksTokenUrl } from './external';
+import { standardEbooksTokenUrl } from '../../shared/links';
+import { fetchExternal, fetchExternalFollowingGate, limitStream } from './external';
 
 const ok = (body = 'x', headers: Record<string, string> = {}) => new Response(body, { status: 200, headers });
 const redirect = (to: string) => new Response(null, { status: 302, headers: { location: to } });

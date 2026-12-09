@@ -118,3 +118,25 @@ export function urlHash(s: string): string {
   }
   return h1.toString(36) + h2.toString(36);
 }
+
+const SE_HOST = 'standardebooks.org';
+
+/** כתובת ההפניה (meta refresh) בדף "ההורדה התחילה" של Standard Ebooks: אותו קובץ, עם טוקן חד-פעמי */
+export function standardEbooksTokenUrl(html: string, base: string): string | null {
+  const m = /<meta[^>]+http-equiv="refresh"[^>]+content="[^"]*url=([^"]+)"/i.exec(html);
+  if (!m) return null;
+  try {
+    const u = new URL(m[1].replace(/&amp;/g, '&'), base);
+    return u.hostname === SE_HOST && /\/downloads\/[\w.-]+\.epub$/.test(u.pathname) && u.searchParams.has('download-token') ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+export const isStandardEbooksUrl = (raw: string): boolean => {
+  try {
+    return new URL(raw).hostname === SE_HOST;
+  } catch {
+    return false;
+  }
+};
